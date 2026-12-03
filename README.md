@@ -15,14 +15,41 @@
 
 同一机制在编写本 kit 的会话复现：251 次请求、命中率 **97.6%**、11 次折叠净省 **41.7 M tok**（`acp_cache` 台账可查）。数值随项目规模变化，机制不变。
 
-## 两种形态，一份实现
+## 安装
 
-| 形态 | 入口 | 特点 |
-|---|---|---|
-| skill | `SKILL.md` | 模型按 description 判断何时加载；脚本手动调用 |
-| dsh bundle | `package.json` + `cordis.patch.yml` + `dsh/index.js` | 装进 profile 后多两个工具 `kit_dream` / `kit_verify`，schema 常驻模型视野 |
+三种用法，按需选一种。三者共用同一份 `bin/`，功能一致。
 
-共用 `bin/`，无第二份实现；纪律文本只在 `SKILL.md`。本目录默认不安装、不发布，细节见 `docs/PLUGIN.md`。
+### 方式一：作为 dsh 插件（推荐）
+
+```bash
+dsh plugin --profile desktop add @zh0vy4n/dsh-ops-kit
+```
+
+或在 DSH 插件面板（设置 → 插件 → 安装）粘贴包名 `@zh0vy4n/dsh-ops-kit`，面板路径会一并完成装包、选 bundle 与激活。
+
+装完**重开会话**，工具列表出现 `kit_dream` / `kit_verify`，两个工具常驻模型视野，无需手动调用脚本。`--profile` 换成你自己的 profile 名（桌面版默认 `desktop`）。
+
+### 方式二：作为 skill
+
+```bash
+git clone https://github.com/Zh0vY4N/dsh-ops-kit.git
+node dsh-ops-kit/scripts/sync-skill.mjs <目标 skills 目录>
+# 工作区级：<你的仓库>/.claude/skills/dsh-ops-kit
+# 全局级：  ~/.dsh/skills/dsh-ops-kit
+```
+
+模型按 `SKILL.md` 的 description 判断何时加载；脚本仍需手动运行。**装完重开会话**——skills 目录在会话启动时确定。
+
+### 方式三：作为脚本骨架内嵌进你的仓库
+
+```bash
+npm i @zh0vy4n/dsh-ops-kit
+# 或直接把包内 bin/ scripts/ docs/ 拷进目标仓库的 tools/ 下
+```
+
+适合希望跟着项目走、随仓库一起提交的场景。下一步见「内嵌进已有仓库」。
+
+三种形态共用 `bin/` 与 `SKILL.md`，无第二份实现。本目录默认不自装、不发布，装不装由使用者决定；插件形态的细节见 `docs/PLUGIN.md`。
 
 ## 表 1 · 症状 → 读哪个文件
 
@@ -87,7 +114,7 @@ dsh-ops-kit/
 
 两个脚本不含绝对路径与业务名词：路径全部取自 `kit.config.json`，缺省时回落到通用默认值（如 `docs/changelog.md`）。标题写法、探针解释器、心跳字段均可配置。
 
-## 装上
+## 内嵌进已有仓库（五步）
 
 1. 整个目录拷进目标仓库（建议放 `tools/` 或 `工具/`，不要放进会被发布的静态目录）。
 2. `cp kit.config.example.json kit.config.json`，按目标仓库修改路径。
