@@ -1,0 +1,201 @@
+{
+  "_note": "复制成 kit.config.json 再改路径。所有路径都相对本文件所在目录；JSON 不能写注释，说明放 _note 字段。",
+  "_minimal": "最小可用集是 changelog / lessons / guardrails / index / handoff 五个路径；缺哪个就跳过哪项检查，不报错。",
+  "_paths": "probes（探针登记表 .tsv）+ probeDir（探针目录）驱动登记核对与遗忘清单；logDir 放做梦日志、周报、现状卡片和水位文件（.dream-state.json，可用 stateFile 覆写）。",
+  "changelog": "docs/changelog.md",
+  "lessons": "docs/lessons.md",
+  "guardrails": "docs/guardrails.md",
+  "index": "docs/INDEX.md",
+  "handoff": "docs/handoff.md",
+  "probes": "tools/probes.tsv",
+  "probeDir": ".probe",
+  "logDir": "docs/logs",
+  "_scan": {
+    "0": "s",
+    "1": "c",
+    "2": "a",
+    "3": "n",
+    "4": "M",
+    "5": "a",
+    "6": "r",
+    "7": "k",
+    "8": "d",
+    "9": "o",
+    "10": "w",
+    "11": "n",
+    "12": "D",
+    "13": "i",
+    "14": "r",
+    "15": "s",
+    "16": " ",
+    "17": "查",
+    "18": "旧",
+    "19": "口",
+    "20": "径",
+    "21": "残",
+    "22": "留",
+    "23": "时",
+    "24": "扫",
+    "25": "的",
+    "26": "目",
+    "27": "录",
+    "28": "；",
+    "29": "s",
+    "30": "c",
+    "31": "a",
+    "32": "n",
+    "33": "C",
+    "34": "o",
+    "35": "d",
+    "36": "e",
+    "37": "D",
+    "38": "i",
+    "39": "r",
+    "40": "s",
+    "41": " ",
+    "42": "只",
+    "43": "扫",
+    "44": "注",
+    "45": "释",
+    "46": "行",
+    "47": "；",
+    "48": "s",
+    "49": "k",
+    "50": "i",
+    "51": "p",
+    "52": "D",
+    "53": "a",
+    "54": "t",
+    "55": "a",
+    "56": "F",
+    "57": "i",
+    "58": "l",
+    "59": "e",
+    "60": "s",
+    "61": " ",
+    "62": "是",
+    "63": "内",
+    "64": "容",
+    "65": "文",
+    "66": "件",
+    "67": "（",
+    "68": "不",
+    "69": "是",
+    "70": "代",
+    "71": "码",
+    "72": "）",
+    "73": "，",
+    "74": "别",
+    "75": "扫",
+    "76": "。",
+    "_nodeCandidates": "找不到 node 时依次试这些路径（NODE_BIN 环境变量优先）。留空表示只查 PATH 里的 node / node.exe；换机器只改这里，别改脚本。"
+  },
+  "scanMarkdownDirs": [
+    "docs"
+  ],
+  "scanCodeDirs": [
+    "src"
+  ],
+  "scanHtmlFiles": [],
+  "skipDataFiles": [
+    "data.js"
+  ],
+  "_patterns": "别的仓库标题写法不一样时只改这里，不用改代码：retired / exempt 是 lessons 里两个段名（可带 ## 前缀）；card / cardNo / cardState 是事实卡的正则；entry 是额外条目正则，必须带命名分组 no 与 title，例如 \"^## (?<no>\\d+)｜(?<title>.*)$\"。内置已认 5 种条目写法，通常不用配。",
+  "patterns": {
+    "retired": "已废止口径",
+    "exempt": "冲突检测豁免",
+    "card": "^### ([A-Z]\\d+) · (.*)$",
+    "cardNo": "^-\\s*条号[：:]\\s*(.*)$",
+    "cardState": "^-\\s*状态[：:]\\s*(.*)$",
+    "entry": ""
+  },
+  "_thresholds": "陈旧/遗忘/滚动/容量阈值，单位是行与天。",
+  "staleDays": 30,
+  "forgetDays": 14,
+  "logKeep": 30,
+  "weekKeep": 12,
+  "lessonsMaxLines": 300,
+  "guardrailsMaxLines": 200,
+  "archiveAfterDays": 90,
+  "changelogArchive": [],
+  "_moduleRegistry": "发版体检只核对 freshHours 内真改过的模块；points 是必须出现文件名的登记点，template 里的 {name} 是文件名、{stem} 是去扩展名。",
+  "moduleRegistry": {
+    "pattern": "^src/[A-Za-z0-9_.-]+\\.js$",
+    "freshHours": 6,
+    "points": [
+      {
+        "file": "src/index.html",
+        "label": "页面 script 标签",
+        "template": "{name}"
+      },
+      {
+        "file": "tools/deploy.py",
+        "label": "cache-bust 名单",
+        "template": "{name}"
+      },
+      {
+        "file": "src/sw.js",
+        "label": "Service Worker 白名单",
+        "template": "/{name}"
+      }
+    ]
+  },
+  "_allowed": "发版体检里算「计划外改动」的目录白名单。",
+  "allowedRoots": [
+    "docs",
+    "src",
+    "tools"
+  ],
+  "allowedRootFiles": [
+    "AGENTS.md"
+  ],
+  "_verify": "syntaxGlobs 是 node --check 的清单；inlineHtml 可以写一个对象、也可以写数组（每个页面都查一遍），parser 留空走内置解析（把内联 script 体落临时文件再 node --check）；probeCommand 是探针执行器模板，留空默认 node <文件>，可换 python / deno / 带参数的包装命令（支持 {node} {python} {file}）；probeDefault 是「默认」列在 tsv 里的 0 基下标。",
+  "syntaxGlobs": [
+    "src/**/*.js",
+    "tools/*.mjs"
+  ],
+  "inlineHtml": [
+    {
+      "file": "src/index.html",
+      "parser": ""
+    }
+  ],
+  "probeCommand": "",
+  "probeDefault": 4,
+  "probeNameFilter": "",
+  "_status": "status 段可选：配了才出心跳表；不配就只出改动记录/探针/事实卡/guardrails 这几行。",
+  "status": {
+    "file": "state/status.json",
+    "buildFile": "state/build.json",
+    "deployFile": "state/deploy.json",
+    "sections": [
+      {
+        "key": "collect",
+        "label": "<环节名>"
+      }
+    ],
+    "statusCardName": "current.md",
+    "_fields": "心跳字段名不同就改这里：fields 是每个环节里的 beat/ok/count/msg；buildKeys 是版本标识与时间的键名（按序取第一个存在的），deployKeys 同。",
+    "fields": {
+      "beat": "beat",
+      "ok": "ok",
+      "count": "count",
+      "msg": "msg"
+    },
+    "buildKeys": [
+      "d",
+      "version"
+    ],
+    "buildTimeKeys": [
+      "t",
+      "time"
+    ],
+    "deployUrlKeys": [
+      "url"
+    ],
+    "deployTimeKeys": [
+      "time"
+    ]
+  },
+  "nodeCandidates": []
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Ops Kit (dream + verify gates)",
+    "description": "Memory layering, dream passes, and a pre-release static gate for long-running agents, plus coordinator and subagent discipline."
+  }
+}

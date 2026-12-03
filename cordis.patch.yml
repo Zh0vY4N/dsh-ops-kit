@@ -1,0 +1,6 @@
+# 本包是 bundle：dsh 读 package.json 的 dsh.bundle.patch 后 insert 这一行。
+# 改了包名（比如换成 @your-scope/dsh-ops-kit），这里和 package.json 必须同时改。
+- insert:
+    - id: dsh-ops-kit
+      name: '@zh0vy4n/dsh-ops-kit'
+      config: {}

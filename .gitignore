@@ -1,0 +1,9 @@
+# 本地实例配置：含本机真实路径/业务文件名，永远不进 git（开源副本里也不该有）
+kit.config.json
+kit.config.repo.json
+# selfcheck 临时目录、日志、依赖
+.selfcheck-tmp/
+.kit-tmp/
+*.log
+node_modules/
+package-lock.json

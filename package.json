@@ -1,0 +1,60 @@
+{
+  "name": "@zh0vy4n/dsh-ops-kit",
+  "version": "0.1.2",
+  "description": "Long-run agent ops kit: memory layering, dream passes, a pre-release static gate, and coordinator/subagent discipline. Ships as a skill and as a DSH bundle.",
+  "repository": {"type":"git","url":"git+https://github.com/Zh0vY4N/dsh-ops-kit.git"},
+  "homepage": "https://github.com/Zh0vY4N/dsh-ops-kit#readme",
+  "bugs": {"url":"https://github.com/Zh0vY4N/dsh-ops-kit/issues"},
+  "type": "module",
+  "license": "MIT",
+  "author": "dsh-ops-kit contributors",
+  "private": false,
+  "exports": {
+    ".": "./dsh/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "dsh",
+    "bin",
+    "scripts",
+    "docs",
+    "SKILL.md",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "kit.config.example.json",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "check.bat",
+    "gate.bat"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-bundle",
+    "skill",
+    "agent-ops",
+    "memory",
+    "release-gate"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "selfcheck": "node scripts/selfcheck.mjs",
+    "test:plugin": "node scripts/test-plugin.mjs",
+    "rename": "node scripts/rename-package.mjs",
+    "selfcheck:bash": "bash scripts/selfcheck.sh",
+    "sync": "node scripts/sync-skill.mjs",
+    "sync:check": "node scripts/sync-skill.mjs --check"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
