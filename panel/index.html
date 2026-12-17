@@ -57,20 +57,24 @@
     <div class="content">
       <section id="dispatch">
         <div class="title"><h1>调度工作台</h1><span id="connection"><i></i>连接中</span>
-          <span class="safety"><svg aria-hidden="true"><use href="#i-shield"/></svg><b id="modeName">本地模拟</b><span>禁止自动付费</span></span></div>
+          <span class="safety"><svg aria-hidden="true"><use href="#i-shield"/></svg><b id="modeName">本地模拟</b><span>禁止自动充值或切换付费渠道</span></span></div>
         <div id="queueError" role="alert" hidden></div>
         <form id="compose" class="surface">
-          <div class="heading"><h2><svg aria-hidden="true"><use href="#i-write"/></svg>发送指令</h2><span id="defaults"></span></div>
+          <div class="heading"><h2><svg aria-hidden="true"><use href="#i-write"/></svg>发送指令</h2><button id="tour" type="button"><svg aria-hidden="true"><use href="#i-play"/></svg>体验自动协作</button></div>
           <div class="editor">
             <textarea id="request" required rows="3" maxlength="24000" aria-label="需求或本机指令" placeholder="输入任务，或给当前任务补充要求…&#10;每行一步，Ctrl + Enter 发送"></textarea>
             <div class="tools">
               <label class="choose"><svg aria-hidden="true"><use href="#i-bot"/></svg><select id="executor" disabled aria-label="下次派工的执行器">
-                <option value="simulation">本地模拟</option><option value="codex" disabled>Codex</option><option value="dsh" disabled>DSH</option>
+                <option value="simulation">本地模拟</option><option value="codex" disabled>Codex</option><option value="dsh" disabled>DSH SDK</option><option value="team" disabled>共享订阅</option>
               </select><svg aria-hidden="true"><use href="#i-down"/></svg></label>
               <button type="button" id="options" class="ghost" disabled><svg aria-hidden="true"><use href="#i-settings"/></svg>执行设置</button>
               <button type="submit" class="primary" id="send" disabled><svg aria-hidden="true"><use href="#i-send"/></svg>发送指令</button>
             </div>
           </div>
+          <p id="composeChannel" class="modelChannel" hidden></p>
+          <p id="trialWarning" class="modelChannel" role="status" hidden></p>
+          <div id="teamHint" hidden><span>输入完整目标，按步骤分配并独立复核</span><button type="button" id="setMemory" class="link"></button></div>
+          <div id="defaults"></div>
           <div class="quick"><button type="button" id="example">填入示例</button><button type="button" data-say="状态">查状态</button><button type="button" data-say="剩余额度">查额度</button><button type="button" data-say="补充：">补充要求</button><button type="button" data-say="更正：">更正</button></div>
           <div id="notice" role="status"></div>
         </form>
@@ -87,15 +91,25 @@
         </section>
         <section id="flow" class="surface">
           <div class="heading"><h2><svg aria-hidden="true"><use href="#i-flow"/></svg>执行流程</h2><span id="flowMode"></span><button id="enlarge" class="icon" title="展开流程" aria-label="展开流程" aria-pressed="false"><svg aria-hidden="true"><use href="#i-expand"/></svg></button></div>
+          <p id="flowChannel" class="modelChannel" hidden></p>
           <div id="flowBoard">
             <svg id="wires" aria-hidden="true"></svg>
             <div id="flowInput" class="node"><svg aria-hidden="true"><use href="#i-write"/></svg><strong>接收指令</strong><span></span></div>
             <div id="flowContext" class="node"><svg aria-hidden="true"><use href="#i-stack"/></svg><strong>上下文</strong><span></span></div>
             <div id="flowCodex" class="node"><svg aria-hidden="true"><use href="#i-cmd"/></svg><strong>Codex</strong><span></span></div>
-            <div id="flowDsh" class="node"><svg aria-hidden="true"><use href="#i-bot"/></svg><strong>DSH</strong><span></span></div>
+            <div id="flowDsh" class="node"><svg aria-hidden="true"><use href="#i-bot"/></svg><strong>DSH SDK</strong><span></span></div>
             <div id="simNode" class="node"><svg aria-hidden="true"><use href="#i-bot"/></svg><strong>本地模拟</strong><span></span></div>
             <div id="flowReview" class="node"><svg aria-hidden="true"><use href="#i-shield"/></svg><strong>核对回执</strong><span></span></div>
             <div id="flowResult" class="node"><svg aria-hidden="true"><use href="#i-box"/></svg><strong>保存结果</strong><span></span></div>
+          </div>
+          <div id="teamBoard" hidden>
+            <p id="teamObjective" hidden></p>
+            <div id="teamSteps" aria-label="分工与交接"></div>
+            <div id="teamMemory">
+              <svg aria-hidden="true"><use href="#i-stack"/></svg>
+              <div><strong id="memoryTopic"></strong><span id="memoryStatus"></span><p id="memorySample"></p></div>
+              <button type="button" id="viewMemory" class="link">查看记忆</button>
+            </div>
           </div>
           <div class="flowFoot"><span id="flowSession"></span><div class="leg"><span>已完成</span><span>进行中</span><span>待执行</span></div></div>
         </section>
@@ -106,6 +120,7 @@
             <div class="meter"><span id="shortLabel">已用次数</span><b id="shortValue">—</b><div><i id="shortBar"></i></div></div>
             <div class="meter"><span id="weekLabel">已验收步骤</span><b id="weekValue">—</b><div><i id="weekBar"></i></div></div>
           </div>
+          <p class="modelChannel" id="walletInfo" hidden></p>
           <div id="quotaInfo"></div>
         </section>
         <section id="localQueue" class="surface">
@@ -125,8 +140,13 @@
   </main>
 </div>
 <dialog id="settings" aria-labelledby="settingsTitle"><form id="preferences"><h2 id="settingsTitle">执行设置</h2><p id="execHint"></p><div class="fields">
-<label>执行器<select name="executor"></select></label>
+<label>执行环境<select name="executor"></select></label>
 <label>模型偏好<select name="route"></select></label>
+<div class="wide" id="memoryFields" hidden>
+  <label for="memoryOn"><input id="memoryOn" type="checkbox">启用项目记忆</label>
+  <input name="memoryKey" aria-label="项目记忆主题" maxlength="48" autocomplete="off" placeholder="主题名，如 订单.退款" disabled>
+  <p>每个主题只读取一条有效规则。模型摘录原文，复核和验收通过后保存，重复规则不新增。主题名限 1–48 个汉字、字母、数字或 . _ -，请勿填写隐私。</p>
+</div>
 <label data-new id="scenarioLabel">模拟情形<select name="scenario"></select></label>
 <label>最多派发次数<input name="budget" type="number" min="0" max="10000" placeholder="留空表示未知"></label>
 <label>每步最多重试次数<input name="retries" type="number" min="0" max="10" required></label>
@@ -141,9 +161,41 @@
 <label>范围<textarea name="scope" rows="2" maxlength="2048"></textarea></label>
 <label>禁令<textarea name="forbidden" rows="2" maxlength="2048"></textarea></label>
 <label class="wide">验收条件<textarea name="acceptance" placeholder="可填 结果等于：37 做精确核对" rows="2" maxlength="2048"></textarea></label></div><div class="dialog-actions"><span id="settingsNote"></span><button type="button" data-close>返回</button><button class="primary">保存</button></div><p role="alert" id="settingsError"></p></form></dialog>
-<dialog id="detail" aria-labelledby="detailTitle"><div class="dialog-actions"><h2 id="detailTitle">步骤与证据</h2><button data-close>关闭</button></div><div id="detailResult" hidden></div><div id="facts"></div><ol id="steps"></ol><div class="dialog-actions"><h3>本机日志</h3><button id="recentEvents">最新</button><button id="previousEvents">更早</button><form id="lookup"><input type="number" min="1" required placeholder="证据编号" aria-label="证据编号"><button>定位</button></form></div><div id="events"></div><pre class="log" id="evidence" hidden></pre></dialog>
+<dialog id="detail" aria-labelledby="detailTitle"><div class="dialog-actions"><h2 id="detailTitle">步骤与证据</h2><button data-close>关闭</button></div><div id="detailResult" hidden></div><div id="facts"></div><section id="memoryList" hidden><h3>项目记忆</h3><div id="memoryCards"></div><p role="status" id="memoryNotice"></p></section><ol id="steps"></ol><div class="dialog-actions"><h3>本机日志</h3><button id="recentEvents">最新</button><button id="previousEvents">更早</button><form id="lookup"><input type="number" min="1" required placeholder="证据编号" aria-label="证据编号"><button>定位</button></form></div><div id="events"></div><pre class="log" id="evidence" hidden></pre></dialog>
 <dialog id="question" aria-labelledby="qTitle"><form method="dialog"><h2 id="qTitle"></h2><p id="qMessage"></p><div class="dialog-actions"><button value="no" autofocus>返回</button><button class="danger" value="yes" id="qYes">确认</button></div></form></dialog>
 
+<dialog id="walkthrough" aria-labelledby="tourTitle">
+  <div class="tourHeader">
+    <div><svg aria-hidden="true"><use href="#i-flow"/></svg>DSH Ops Kit</div>
+    <span class="sampleFlag">本地示例 · 零模型调用</span>
+    <button class="icon" id="closeTour" data-close aria-label="关闭示例"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5 19 19M19 5 5 19"/></svg></button>
+  </div>
+  <section id="tourCompose">
+    <div class="tourSection"><h2 id="tourTitle">一个目标，四步交付</h2><span>合成任务</span></div>
+    <div class="sampleInput">
+      <p>给购物车加上优惠券，写出实现和边界测试。项目规则：满 100 元减 20 元。</p>
+      <div><span><svg aria-hidden="true"><use href="#i-stack"/></svg>项目记忆 · 购物车</span><button class="primary" id="replay"><svg aria-hidden="true"><use href="#i-play"/></svg>播放分工</button></div>
+    </div>
+  </section>
+  <section id="tourFlow">
+    <div class="tourSection"><h2>自动分工</h2><span>示例 · 点击步骤查看交接</span></div>
+    <div id="sampleSteps" aria-label="示例流程"></div>
+    <div id="sampleProof" aria-live="polite"></div>
+  </section>
+  <section id="tourMemory">
+    <div class="tourSection"><h2>跨模型项目记忆</h2><span>示例 · 仅本次预览</span></div>
+    <div class="sampleChain">
+      <div><b>01　摘录原文</b><span>Codex 提取业务规则</span></div>
+      <div><b>02　独立复核</b><span>DeepSeek 核对原文</span></div>
+      <div><b>03　按主题去重</b><span>只保留一条有效规则</span></div>
+    </div>
+    <div id="sampleRecall" aria-live="polite"></div>
+    <div id="sampleActions">
+      <button id="again">再次提交</button><button id="correct">更正为满 120 减 20</button>
+      <button id="retireSample">停用规则</button><button id="restoreSample" class="link">重置示例</button>
+    </div>
+  </section>
+</dialog>
 <script src="/dispatch.js"></script>
 </body>
 </html>

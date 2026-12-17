@@ -32,7 +32,38 @@
     return data;
   }
 
-  const labels = { simulation: '本地模拟', codex: 'Codex', dsh: 'DSH' };
+  const labels = { simulation: '本地模拟', codex: 'Codex', dsh: 'DSH', team: '共享订阅', dual: '独立协作' };
+  const harness = { dsh: 'DSH SDK', codex: 'Codex CLI' };
+  const collaborative = runner => runner === 'team' || runner === 'dual';
+  const hasDual = data => data?.mode === 'subscription-first' && !!data.executors?.dual;
+  function dualAvailable(data) {
+    const t = data?.trial;
+    return hasDual(data) && !data.stalled && !!t && t.reason === '' &&
+      [t.capMicros, t.floorMicros, t.reservedMicros, t.remainingMicros].every(n => Number.isSafeInteger(n) && n >= 0) &&
+      t.floorMicros > 0 && t.remainingMicros > 0 && t.remainingMicros + t.reservedMicros === t.capMicros &&
+      (t.expires == null || (Number.isSafeInteger(t.expires) && t.expires > Date.now()));
+  }
+  const dualLocked = '独立协作未启用，只可查看、暂停或取消。';
+  const adapter = 'DSH SDK → 本机适配器 → Codex 的 ChatGPT 订阅。未调用 DeepSeek 模型。';
+  const native = 'DSH 使用 DeepSeek Flash 高推理档，按用量从 DeepSeek 充值余额扣费。';
+  const dual = native + 'Codex 仅使用 ChatGPT 订阅。不自动充值或切换付费渠道。';
+  const trialText = t => dualAvailable(latest)
+    ? ' 本机共用预算 ' + yuan(t.capMicros) + '，还可预留 ' + yuan(t.remainingMicros) + '，最低保留 ' + yuan(t.floorMicros) + '。'
+    : ' 已停派，' + (t?.reason || '充值限制缺失、不可用或已达上限') + '。';
+  const channel = runner => runner === 'dual' ? dual + trialText(latest?.trial) : ['team', 'dsh'].includes(runner) ? adapter :
+    runner === 'codex' ? 'Codex CLI 使用 ChatGPT 订阅。' : '';
+  const isWallet = q => q?.provider === 'deepseek-account';
+  const yuan = n => Number.isSafeInteger(n) ? '¥' + (n / 1e6).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2, maximumFractionDigits: 6
+  }) : '未核验';
+  const walletText = q => !isWallet(q) ? 'DeepSeek 余额待核验' :
+    'DeepSeek 派发前余额 ' + yuan(q.balanceMicros) + ' · 本次预留 ' + yuan(q.reserveMicros) +
+    (Number.isSafeInteger(q.checked) ? ' · ' + date(q.checked) : '');
+  function paintChannel(id, runner) {
+    const line = channel(runner);
+    el(id).hidden = !line;
+    text(id, line);
+  }
   let latest, expanded = false, view, drawn = '', lastRows = '', lastLog = '';
   const percent = (n, max) => max ? Math.min(100, n * 100 / max) : 0;
   const date = ms => new Date(ms).toLocaleString('zh-CN', {
@@ -45,9 +76,19 @@
   function defaultText() {
     const real = defaults.executor !== 'simulation';
     el('executor').value = defaults.executor;
+    const team = collaborative(defaults.executor);
+    el('teamHint').hidden = !team;
+    paintChannel('composeChannel', defaults.executor);
+    if (!team) delete defaults.memoryKey;
+    else {
+      defaults.route = 'auto';
+      defaults.memoryKey ??= '';
+      text('setMemory', defaults.memoryKey ? '记忆 · ' + defaults.memoryKey : '项目记忆已关闭');
+    }
     text('defaults', (real ? '仅合成文本 · ' : '') +
       (defaults.budget == null ? '次数未知' : '最多 ' + defaults.budget + ' 次') + ' · 重试 ' + defaults.retries + ' 次');
-    el('request').placeholder = real ? '只输入可发给订阅模型的合成材料，禁止填写凭据或隐私数据。\n每行一步，Ctrl + Enter 发送' :
+    el('request').placeholder = team ? '描述完整目标，系统会分步执行并复核。仅输入可发给模型的合成材料。' :
+      real ? '只输入可发给模型的合成材料，禁止填写凭据或隐私数据。\n每行一步，Ctrl + Enter 发送' :
       '输入任务，或给当前任务补充要求…\n每行一步，Ctrl + Enter 发送';
   }
 
@@ -61,6 +102,7 @@
   }
   function draw() {
     const board = el('flowBoard'), wires = el('wires');
+    if (board.hidden) return;
     const bounds = board.getBoundingClientRect();
     const vertical = getComputedStyle(board).display === 'flex';
     const center = id => {
@@ -112,10 +154,82 @@
     el(id).style.width = Math.max(0, Math.min(100, pct || 0)) + '%';
     el(id).classList.toggle('near', warning && pct >= 90);
   }
+  const modelNames = { 'gpt-6-luna': 'GPT-6 Luna', 'gpt-6.3-astra': 'GPT-6.3 Astra', 'deepseek-flash': 'DeepSeek Flash' };
+  const modelName = a => modelNames[a?.model] || a?.model || '待选择模型';
+  const assignedModel = a => a?.model === 'deepseek-flash'
+    ? modelName(a) + (a.effort === 'high' ? ' · 高' : '') : 'Codex · ' + modelName(a);
+  function element(tag, value, cls) {
+    const e = document.createElement(tag);
+    e.textContent = value;
+    if (cls) e.className = cls;
+    return e;
+  }
+  function showStep(i) {
+    el('history').click();
+    el('steps').children[i]?.scrollIntoView({block:'center'});
+  }
+  const stageNames = {
+    requirements:'需求', implementation:'实现', tests:'测试', testCases:'用例', review:'复核',
+    evidence:'依据', analysis:'分析', outline:'提纲', draft:'成稿', constraints:'核对', deliver:'交付'
+  };
+  // 长任务只画当前步骤和相邻交接，完整分工始终能从「步骤与证据」展开。
+  let teamMark = '';
+  function paintTeam(j) {
+    const t = j?.team || defaults;
+    const key = JSON.stringify([j?.id, j?.turn, j?.state, j?.sent, t.memoryKey, t.recalled, t.saved]);
+    if (teamMark === key) return;
+    teamMark = key;
+    const steps = j?.steps || [];
+    const objective = j?.pins.latest || t.plan?.objective || '';
+    el('teamObjective').hidden = !objective;
+    text('teamObjective', objective ? (j?.pins.latest ? '最新更正　' : '目标　') + objective : '');
+    const count = steps.length === 4 ? 4 : 3;
+    const first = Math.max(0, Math.min((j?.index ?? 0) - 1, steps.length - count));
+    const nodes = steps.slice(first, first + count).map((step, offset) => {
+      const i = first + offset, a = step.assignment, h = step.handoff, live = i === j.index;
+      const button = element('button', '', 'teamStep');
+      button.type = 'button';
+      button.onclick = () => showStep(i);
+      button.dataset.runner = a?.executor || '';
+      button.dataset.role = a?.role || '';
+      button.title = step.goal + (a?.reason ? '\n' + a.reason : '');
+      const state = step.verifiedAt ? 'done' : live ? j.state : 'pending';
+      button.dataset.phase = state;
+      const liveLabel = j.state === 'running' && !j.sent ? '核验额度' : j.state === 'checking' ? '核对回执' : j.label;
+      const status = step.verifiedAt ? '已通过' : live ? liveLabel : '等待';
+      const role = stageNames[step.stage] || (a?.role === 'review' || i === steps.length - 1 ? '独立复核' : '执行');
+      const cap = element('span', String(i + 1).padStart(2, '0') + '  ' + role, 'teamCaption');
+      cap.append(element('b', status));
+      const hand = h ? '承接第 ' + h.from + ' 步 · #' + h.proof :
+        i ? '待交接' : (j.pins.latest ? '最新更正' : t.recalled?.length ? '载入 ' + t.recalled.length + ' 条经验' : '原始指令');
+      const input = element('span', hand, 'teamHandoff');
+      if (h?.result) input.append(element('span', h.result));
+      button.append(cap, element('span', step.goal, 'teamGoal'), element('strong', harness[a?.executor] || '待分配'),
+        element('span', assignedModel(a), 'teamModel'), element('span', a?.reason || '', 'teamReason'), input);
+      return button;
+    });
+    el('teamSteps').replaceChildren(...nodes);
+    if (!j) {
+      el('teamSteps').append(element('div','等待派工 · Codex 与 DSH 分步交接，最后由独立会话复核','empty'));
+    }
+    const recalled = t.recalled || [], saved = t.saved;
+    text('memoryTopic', t.memoryKey ? '项目记忆 · ' + t.memoryKey : '项目记忆已关闭');
+    const read = j?.pins.latest && recalled.length ? '更正优先' : !j?.used && !recalled.length ? '待匹配' :
+      '读入 ' + recalled.length + ' 条' + (recalled.some(c => c.retired) ? '（已停用）' : '');
+    const wrote = saved ? (saved.job !== j.id ? ' · 已去重 #' : ' · 已保存 #') + saved.id +
+      (saved.retired ? '（已失效）' : '') : j?.state === 'done' ? ' · 未新增' : '';
+    text('memoryStatus', t.memoryKey && j ? read + wrote : '');
+    text('memorySample', (!saved?.retired && saved?.lesson) || (!j?.pins.latest && recalled.find(c => !c.retired)?.lesson) || '');
+    el('viewMemory').hidden = !saved && !recalled.length;
+  }
   function paintFlow(data, j) {
     const c = j?.config || defaults, ctx = j?.context || {};
     const run = c.executor || 'simulation', sim = run === 'simulation';
     const s = j?.state;
+    el('flowBoard').hidden = el('flow').querySelector('.leg').hidden = collaborative(run);
+    el('teamBoard').hidden = !collaborative(run);
+    if (collaborative(run)) paintTeam(j);
+    paintChannel('flowChannel', run);
     const active = s === 'queued' ? 1 : s === 'running' ? 2 : s === 'checking' ? 3 : s === 'done' ? 5 : 0;
     const stopped = !!j && !active;
     const at = stopped ? (j.phase === 'checking' ? 3 : j.phase === 'queued' && !j.attempts ? 1 : 2) : active;
@@ -141,8 +255,11 @@
     const last = sim ? ctx.last : ctx.lastTotal, max = sim ? c.limit : c.tokenLimit;
     text('tokenValue', fmt(last || 0) + ' / ' + fmt(max) + (sim ? ' B' : ''));
     bar('tokenBar', percent(last,max));
-    text('shortLabel', sim ? '已用次数' : '短周期已用');
-    text('weekLabel', sim ? '已验收步骤' : '本周已用');
+    const wallet = j?.lastDeepSeekQuota || (isWallet(j?.lastQuota) ? j.lastQuota : null);
+    el('walletInfo').hidden = run !== 'dual' && !wallet;
+    text('walletInfo', el('walletInfo').hidden ? '' : walletText(wallet));
+    text('shortLabel', sim ? '已用次数' : run === 'dual' ? 'Codex 短周期已用' : '短周期已用');
+    text('weekLabel', sim ? '已验收步骤' : run === 'dual' ? 'Codex 本周已用' : '本周已用');
     if (sim) {
       text('quotaTime', j ? '累计输入 ' + fmt(ctx.total) + ' B' : '本地模拟');
       text('shortValue', fmt(j?.used || 0) + ' / ' + fmt(c.budget));
@@ -150,7 +267,8 @@
       bar('shortBar', percent(j?.used || 0, c.budget));
       bar('weekBar', percent(j?.verified || 0, j?.count), false);
     } else {
-      const quota = j?.lastQuota || data.costs.realQuota;
+      const snapshot = j?.lastQuota || (run === 'dual' ? null : data.costs.realQuota);
+      const quota = isWallet(snapshot) ? null : snapshot;
       text('quotaTime', quota ? date(quota.checked) + ' 快照' : '尚无快照');
       for (const key of ['short','week']) {
         text(key+'Value', !quota ? '未核验' : quota[key] == null ? '未提供' : quota[key] + '%');
@@ -167,12 +285,6 @@
   function list(data) {
     const j = data.job;
     const key = JSON.stringify([j?.id,data.items,expanded]);
-    const make = (tag, value, cls) => {
-      const e = document.createElement(tag);
-      e.textContent = value;
-      if (cls) e.className = cls;
-      return e;
-    };
     if (lastRows !== key) {
       lastRows = key;
       text('railCount', String(data.pending));
@@ -180,28 +292,28 @@
       el('seeAll').hidden = data.items.length <= 5;
       text('seeAll', expanded ? '收起' : '展开');
       const rows = data.items.slice(0,expanded ? 12 : 5).map(item => {
-        const btn = make('button','','jobRow'), badge = make('span',item.label,'statePill');
+        const btn = element('button','','jobRow'), badge = element('span',item.label,'statePill');
         badge.dataset.state = item.state;
         btn.setAttribute('aria-current', item.id === j?.id);
         btn.title = item.title;
-        btn.append(make('span','#'+item.id),make('b',item.title),make('span',labels[item.executor],'runner'),
-          make('span',item.verified+'/'+item.count),badge);
+        btn.append(element('span','#'+item.id),element('b',item.title),element('span',labels[item.executor],'runner'),
+          element('span',item.verified+'/'+item.count),badge);
         btn.onclick = () => selectJob(item.id);
         return btn;
       });
-      el('jobRows').replaceChildren(...(rows.length ? rows : [make('div','暂无本机任务','empty')]));
+      el('jobRows').replaceChildren(...(rows.length ? rows : [element('div','暂无本机任务','empty')]));
     }
     const logKey = [j?.id,j?.turn,older].join('#');
     if (lastLog === logKey) return;
     lastLog = logKey;
     el('inspect').disabled = !j;
     const log = (data.events || []).slice(0,5).map(e => {
-      const b = make('button','');
-      b.append(make('i',''),make('time',time(e.at)),make('span',e.note));
+      const b = element('button','');
+      b.append(element('i',''),element('time',time(e.at)),element('span',e.note));
       b.onclick = () => { el('history').click(); showEvidence(e.seq); };
       return b;
     });
-    el('recentLog').replaceChildren(...(log.length ? log : [make('div','任务开始后显示每一步记录','empty')]));
+    el('recentLog').replaceChildren(...(log.length ? log : [element('div','任务开始后显示每一步记录','empty')]));
   }
   el('seeAll').onclick = () => { expanded = !expanded; list(latest); };
   el('inspect').onclick = () => el('history').click();
@@ -227,11 +339,24 @@
 
   function paint(data) {
     const enabled = data.mode === 'subscription-first';
-    text('modeName', enabled ? '仅用订阅额度' : '本地模拟');
+    const supportsDual = dualAvailable(data);
+    text('modeName', data.trial || hasDual(data) ? supportsDual ? '独立协作可用' : '独立协作已停派' : enabled ? '仅用订阅额度' : '本地模拟');
+    el('trialWarning').hidden = !data.trial || supportsDual;
+    text('trialWarning', el('trialWarning').hidden ? '' : '独立协作暂停 · ' + (data.trial.reason || '预算配置或剩余额度无法核验'));
     for (const select of [el('executor'), config.elements.executor]) {
-      for (const opt of select.options) opt.disabled = !enabled && opt.value !== 'simulation';
+      const option = select.querySelector('option[value="dual"]');
+      if (hasDual(data) && !option) select.add(new Option(select === el('executor') ? labels.dual : data.executors.dual, 'dual'));
+      if (!supportsDual && select.value === 'dual') {
+        select.value = 'simulation';
+        if (select === config.elements.executor && el('settings').open) el('settings').close();
+        text('notice', dualLocked);
+      }
+      if (!hasDual(data)) option?.remove();
+      for (const opt of select.options) opt.disabled = opt.value === 'dual' ? !supportsDual :
+        (opt.value !== 'simulation' && (!enabled || !data.executors?.[opt.value]));
     }
-    if (!enabled && defaults.executor !== 'simulation') {
+    if (defaults.executor !== 'simulation' && (!enabled || !data.executors?.[defaults.executor] ||
+        (defaults.executor === 'dual' && !supportsDual))) {
       defaults.executor = 'simulation';
       defaultText();
     }
@@ -241,6 +366,8 @@
     current = j;
     instructions = data.instructions;
     latest = data;
+    if (defaults.executor === 'dual') paintChannel('composeChannel', defaults.executor);
+    if (el('settings').open && config.elements.executor.value === 'dual') applyExecutor();
     list(data);
     const c = data.costs;
     paintUsage(c);
@@ -259,8 +386,9 @@
     el('job').hidden = !j;
     el('idle').hidden = !!j;
     paintFlow(data, j);
-    const locked = !!j && j.config.executor !== 'simulation' && data.mode !== 'subscription-first';
-    const lockNote = '本地模拟期间，订阅任务只可查看、暂停或取消。请开启订阅后再调整或恢复。';
+    const isDual = j?.config.executor === 'dual';
+    const locked = isDual ? !supportsDual : !!j && j.config.executor !== 'simulation' && data.mode !== 'subscription-first';
+    const lockNote = isDual ? dualLocked : '本地模拟期间，订阅任务只可查看、暂停或取消。请开启订阅后再调整或恢复。';
     root.querySelectorAll('[data-say$="："]').forEach(button => {
       button.disabled = locked;
       button.title = locked ? lockNote : '';
@@ -274,7 +402,7 @@
     el('progress').firstElementChild.style.width = j.verified * 100 / j.count + '%';
     const next = j.after && !j.attempts && j.state === 'queued' ? '依赖 #' + j.after + ' · ' : '';
     const wait = j.state === 'waiting' ? ' · ' + (j.config.executor === 'simulation' ? time(j.due) : date(j.due)) : '';
-    text('next', j.uncertain ? '请求已发出，未确认结果和用量。请核对订阅记录，避免重复发送。' :
+    text('next', j.uncertain ? '请求已发出，未确认结果和用量。请核对模型用量，避免重复发送。' :
       j.state === 'done' && j.lastResult ? j.lastResult :
       locked && !j.terminal ? lockNote : next + [j.progress.problem, j.next].filter(Boolean).join(' · ') + wait);
     el('resume').disabled = el('edit').disabled = locked || !!j.uncertain || j.sent;
@@ -296,7 +424,7 @@
       for (const [key, map] of [['executor', data.executors], ['route', data.routes], ['scenario', data.scenarios]]) {
         if (!map) continue;
         const select = config.elements[key];
-        if (!select.length) select.replaceChildren(...Object.entries(map).map(([k, v]) => new Option(v, k)));
+        if (!select.length) select.replaceChildren(...Object.entries(map).filter(([k]) => k !== 'dual').map(([k, v]) => new Option(v, k)));
       }
       paint(data);
       el('connection').classList.toggle('error',!!data.stalled);
@@ -306,6 +434,7 @@
       el('send').disabled = false;
     } catch (error) {
       if (stamp !== version) return;
+      if (latest) latest.stalled = true;
       el('connection').classList.add('error');
       el('connection').innerHTML = '<i></i>连接中断';
       el('queueError').hidden = false;
@@ -333,12 +462,71 @@
     return b;
   }
 
+  el('viewMemory').onclick = () => {
+    el('history').click();
+    el('memoryList').scrollIntoView({block:'center'});
+  };
+  function paintMemoryList(j) {
+    const t = j.team;
+    el('memoryList').hidden = !t?.memoryKey;
+    if (!t?.memoryKey) return;
+    const rows = [];
+    const cards = [...(t.recalled || [])];
+    const saved = t.saved;
+    const status = saved?.retired || (!saved && cards.some(c => c.retired)) ? '此版本已失效。' :
+      saved && saved.job === j.id ? '原文摘录与独立复核一致，已通过验收。' :
+      saved || (cards.length && j.state === 'done' && !j.pins.latest) ? '同主题已有规则，未新增记忆。' :
+      j.pins.latest ? '更正优先。原文、复核与验收一致后才替换规则。' :
+      j.state === 'done' ? '没有新增符合条件的规则。' : '正在核对原文和复核结果。';
+    rows.push(element('p', status + ' 仅同名主题读取当前有效规则，停用后不会恢复旧版本。'));
+    if (saved?.job === j.id && j.steps.length >= 2) {
+      const strip = element('div', '', 'memoryTrace');
+      for (const [i, step] of j.steps.slice(-2).entries()) {
+        if (!step.assignment || !step.artifact) continue;
+        const button = evidenceButton(step.artifact, modelName(step.assignment) + (i ? ' · 复核' : ' · 摘录'));
+        strip.append(button);
+      }
+      if (saved.proof) strip.append(evidenceButton(saved.proof, '本地验收'));
+      rows.push(strip);
+    }
+    if (t.saved && !cards.some(c => c.id === t.saved.id)) cards.push(t.saved);
+    for (const card of cards) {
+      const row = element('div', '', 'memoryCard');
+      const source = card.job ? ' · 任务 #' + card.job + ' · 证据 #' + card.proof : '';
+      row.append(element('b', (card === t.saved ? '已保存' : '已读入') + ' #' + card.id + source), element('span', card.lesson));
+      if (card.retired || (t.saved && t.saved.id !== card.id)) row.append(element('span', t.saved && t.saved.id !== card.id ? '已替代' : '已停用或替代'));
+      else {
+        const button = element('button', '停用', 'danger');
+        button.type = 'button';
+        button.onclick = () => send({action:'retireMemory', id:j.id, memoryId:card.id});
+        row.append(button);
+      }
+      rows.push(row);
+    }
+    if (cards.some(c => !c.retired)) {
+      const help = element('p', '更正规则时，在同主题的未完成任务中点击「调整」，填写「最新更正」。仍需通过复核。', 'memoryTip');
+      if (!j.terminal && !j.sent && !j.uncertain && !el('edit').disabled) {
+        const edit = element('button', '填写更正', 'link');
+        edit.type = 'button';
+        edit.onclick = () => {
+          el('detail').close();
+          preferences(true);
+          config.elements.latest.focus();
+        };
+        help.append(edit);
+      }
+      rows.push(help);
+    }
+    el('memoryCards').replaceChildren(...rows);
+  }
+
   function paintDetail(data) {
     const j = data.job;
-    const mark = [j.id, j.turn, older].join('/');
+    const mark = [j.id, j.turn, older, teamMark, el('edit').disabled, data.trial?.remainingMicros].join('/');
     if (mark === lastDetail) return;
     lastDetail = mark;
     el('detailTitle').textContent = '任务 #' + j.id + ' · ' + j.label;
+    paintMemoryList(j);
     const ctx = j.context;
     const c = j.config;
     const pin = j.pins;
@@ -347,15 +535,19 @@
       (active && (!f.number || f.number === j.steps[j.index].number) ? '（占用中）' : ''));
     el('detailResult').hidden = !j.lastResult;
     text('detailResult', j.lastResult || '');
-    const quota = j.lastQuota;
+    const quota = isWallet(j.lastQuota) ? null : j.lastQuota;
     el('facts').textContent = [
-      quota && ('派发前快照　' + (quota.short == null ? '短周期未提供' : '短周期 ' + quota.short + '%，重置 ' + date(quota.shortReset)) + ' · 周额度 ' +
+      (c.executor === 'dual' || isWallet(j.lastQuota)) && walletText(j.lastDeepSeekQuota || j.lastQuota),
+      quota && ('Codex 派发前快照　' + (quota.short == null ? '短周期未提供' : '短周期 ' + quota.short + '%，重置 ' + date(quota.shortReset)) + ' · 周额度 ' +
         quota.week + '%，重置 ' + date(quota.weekReset)),
       ctx.realCalls && ('已派发 ' + ctx.realCalls + ' 次 · 输入 ' + fmt(ctx.inputTokens) +
         ' · 缓存 ' + fmt(ctx.cachedInputTokens) + ' · 输出 ' + fmt(ctx.outputTokens) + ' · 未确认 ' + (ctx.unconfirmed || 0) + ' 次'),
-      '执行偏好　' + (data.executors?.[c.executor] || c.executor) + ' · ' + (c.executor === 'simulation' ? data.routes[c.route] + ' · ' + data.scenarios[j.scenario] :
-        c.route === 'auto' ? 'GPT-6 Luna · 低' : data.routes[c.route]) + (j.after ? ' · 依赖 #' + j.after : ''),
-      '额度控制　' + j.used + ' / ' + fmt(c.budget) + ' 次 · 每步最多重试 ' + c.retries + ' 次 · 付费通道禁用',
+      '执行偏好　' + (data.executors?.[c.executor] || labels[c.executor]) + ' · ' + (c.executor === 'simulation' ? data.routes[c.route] + ' · ' + data.scenarios[j.scenario] :
+        collaborative(c.executor) ? '按步骤分配模型' : c.route === 'auto' ? 'GPT-6 Luna · 低' : data.routes[c.route]) + (j.after ? ' · 依赖 #' + j.after : ''),
+      channel(c.executor) && ('模型通道　' + channel(c.executor)),
+      j.team?.plan?.objective && ('任务目标　' + j.team.plan.objective),
+      j.team && ('项目记忆　' + (j.team.memoryKey || '已关闭')),
+      '额度控制　' + j.used + ' / ' + fmt(c.budget) + ' 次 · 每步最多重试 ' + c.retries + ' 次' + (c.executor === 'dual' ? '' : ' · 付费通道禁用'),
       '输入字节　首次 ' + fmt(ctx.first) + ' · 最近 ' + fmt(ctx.last) + ' · 峰值 ' + fmt(ctx.peak) + ' · 当前上限 ' + fmt(c.limit),
       '会话 ' + ctx.session + ' · 累计输入 ' + fmt(ctx.total) + (c.totalLimit != null ? '/' + fmt(c.totalLimit) : '') + ' B · token ' + fmt(ctx.tokenTotal || 0) + (c.totalTokenLimit != null ? '/' + fmt(c.totalTokenLimit) : '') + ' · 已验收 ' + j.index + ' 步' + (j.progress.proof ? ' · 证据 #' + j.progress.proof : ''),
       pin.latest && '最新更正　' + pin.latest, ...pin.additions.map(v => '补充　' + v),
@@ -367,6 +559,12 @@
       const li = document.createElement('li');
       const status = s.verifiedAt ? '已验收' : i === j.index ? j.label : '等第 ' + i + ' 步';
       li.textContent = s.goal + '　' + status + ' · ' + s.attempts + ' 次 ';
+      const a = s.assignment;
+      if (a) li.append(element('div', [a.role === 'review' ? '独立复核' : '执行', harness[a.executor], assignedModel(a), a.reason].filter(Boolean).join(' · '), 'assignment'));
+      if (s.handoff) {
+        li.append(evidenceButton(s.handoff.proof, '承接第 ' + s.handoff.from + ' 步'));
+        if (s.handoff.result) li.append(element('div', s.handoff.result, 'log'));
+      }
       if (s.artifact) li.append(evidenceButton(s.artifact, '产物'));
       if (s.verifiedAt) li.append(evidenceButton(s.verifiedAt, '验收'));
       return li;
@@ -387,15 +585,25 @@
       if (id !== current.id || box.dataset.seq !== String(seq)) return;
       const d = event.data;
       const lines = ['#' + seq + '　' + new Date(event.at).toLocaleString() + '　' + event.note];
+      if (harness[d.executor]) {
+        const deep = d.executor === 'dsh' && (current.config.executor === 'dual' || isWallet(d.quota) || isWallet(d));
+        lines.push('执行环境　' + harness[d.executor], '模型通道　' + (deep ? native : channel(d.executor)));
+        if (d.model) lines.push(deep ? '充值余额模型　' + assignedModel(d) : '订阅模型　' + modelName(d));
+        if (isWallet(d.quota)) lines.push(walletText(d.quota));
+        if (deep && d.request) lines.push('回执后余额 ' + yuan(d.billing?.afterMicros) + ' · 余额变化可能包含其他会话的消耗');
+      }
       if (d.request) {
         lines.push(d.request.route + ' · 会话 ' + d.session + (d.rotated ? '（新开）' : '') +
           ' · 输入 ' + d.input + ' B（含历史 ' + d.carried + ' B）', '目标　' + d.request.goal);
         if (d.usage) lines.push('真实用量　输入 ' + fmt(d.usage.input) + ' · 缓存 ' + fmt(d.usage.cached) + ' · 输出 ' + fmt(d.usage.output) + ' · 总计 ' + fmt(d.usage.total));
-        if (d.executor) lines.push('执行器　' + d.executor + (d.sessionId ? ' · 会话 ' + d.sessionId : ''));
-        if (d.output.proof) lines.push('模拟凭据　' + d.output.proof);
-        if (d.output.repairedFrom) lines.push('返工依据　#' + d.output.repairedFrom);
+        if (d.sessionId) lines.push('会话　' + d.sessionId);
+        if (d.output?.proof) lines.push('模拟凭据　' + d.output.proof);
+        if (d.output?.repairedFrom) lines.push('返工依据　#' + d.output.repairedFrom);
       } else if (d.artifact) lines.push('核对产物 #' + d.artifact + ' · ' + d.route);
-      box.textContent = lines.join('\n') + '\n\n' + JSON.stringify(d, null, 2);
+      // 金额已单独展示，原始账号信息和账单对象不重复展开。
+      const visible = (key, value) => /^(account|user|profile|email|mobile|phone|contact|authorization|credentials|cookie|api[_-]?key|token)(?:[_-]?id)?$/i.test(key) ||
+        key === 'billing' || (key === 'quota' && isWallet(value)) ? undefined : value;
+      box.textContent = lines.join('\n') + '\n\n' + JSON.stringify(d, visible, 2);
     } catch (err) { box.textContent = err.message; }
     box.scrollIntoView({ block: 'nearest' });
   }
@@ -415,19 +623,46 @@
     el('settingsNote').textContent = edit ? '仅影响尚未验收的步骤。暂停后需手动恢复。' : '只用于下一次派工';
     el('settingsError').textContent = '';
     config.elements.executor.disabled = edit;
+    const key = edit ? current.team?.memoryKey : defaults.memoryKey;
+    el('memoryOn').checked = !!key;
+    config.elements.memoryKey.value = key || '';
     applyExecutor();
     el('settings').showModal();
   }
 
+  function applyMemory() {
+    const team = collaborative(config.elements.executor.value);
+    const key = config.elements.memoryKey;
+    const enabled = el('memoryOn').checked;
+    el('memoryFields').hidden = !team;
+    el('memoryOn').disabled = !team || !!editing;
+    key.disabled = !team || !!editing || !enabled;
+    key.hidden = !enabled;
+    key.required = !key.disabled;
+    if (!enabled) key.value = '';
+  }
+  el('memoryOn').onchange = () => {
+    applyMemory();
+    if (el('memoryOn').checked) config.elements.memoryKey.focus();
+  };
+  el('setMemory').onclick = () => {
+    preferences(false);
+    el('memoryOn').focus();
+  };
   function applyExecutor() {
     const real = config.elements.executor.value !== 'simulation';
+    const team = collaborative(config.elements.executor.value);
+    config.elements.route.disabled = team;
+    if (team) config.elements.route.value = 'auto';
+    applyMemory();
     const scenario = config.elements.scenario;
     el('scenarioLabel').hidden = !!editing || real;
     scenario.disabled = !!editing || real;
     const option = config.elements.route.querySelector('[value=flash]');
     if (option) option.disabled = real;
     if (real && config.elements.route.value === 'flash') config.elements.route.value = 'auto';
-    text('execHint', real ? '只发送合成文本。自动选择 GPT-6 Luna。DSH 与 Codex 共用同一订阅。token 预算按预估检查，实际超限后停止后续派发。' :
+    text('execHint', team ? channel(config.elements.executor.value) + '\n仅处理合成文本。按步骤自动选模型并交接，追加独立复核。精确结果只核对最后一项工作和复核结果。token 按预估检查，超限后停止后续派发。' :
+      real ? channel(config.elements.executor.value) + '\n只发送合成文本。自动模式使用 Codex 的 GPT-6 Luna。token 预算按预估检查，实际超限后停止后续派发。' :
       latest?.mode === 'subscription-first' ? '本地模拟不调用模型，不读取真实文件。' :
       '模拟只核对流程和回执，不调用模型或读取文件。使用 Codex 或 DSH 前，请按 README 配置订阅并重启工作台。');
   }
@@ -441,9 +676,14 @@
     defaultText();
     if (latest && !current) paintFlow(latest);
   };
+  function teamConsent(key) {
+    return '\n各执行会话会交接结果。' + (key ? '同意读入「' + key + '」主题的经验，将核验过的规则保存到本机，并提供给后续启用同一主题的会话。' : '项目记忆已关闭。');
+  }
+
   async function send(payload, clear = false) {
     if (busy) return;
-    const output = el('settings').open ? el('settingsError') : el('notice');
+    const retire = payload.action === 'retireMemory';
+    const output = retire ? el('memoryNotice') : el('settings').open ? el('settingsError') : el('notice');
     output.classList.remove('error');
     busy = true;
     ++version;
@@ -451,6 +691,9 @@
     el('queue').inert = el('localQueue').inert = el('activity').inert = true;
     root.setAttribute('aria-busy', 'true');
     try {
+      if (retire && !await window.__uiConfirm('停用后，新任务不再读取这条经验。正在使用它的任务可能暂停，需要重新创建。已发出的请求和历史证据保留。', {
+        title: '停用记忆 #' + payload.memoryId, ok: '确认停用'
+      })) return;
       if (payload.action === 'cancel' || (payload.action === 'say' && instructions[payload.text] === 'cancel')) {
         if (!current) throw new Error('请先选择任务');
         if (!await window.__uiConfirm('已有证据会保留，取消后不能再恢复。', { title: '取消任务 #' + current.id, ok: '确认取消' })) return;
@@ -458,18 +701,40 @@
       const action = payload.action === 'say' ?
         (/^(补充|追加|更正)[：:\s]/.test(payload.text) ? 'update' : instructions[payload.text]) : payload.action;
       if (current && current.config.executor !== 'simulation' && ['update', 'resume'].includes(action)) {
+        const isDual = current.config.executor === 'dual';
+        if (isDual && !dualAvailable(latest)) throw new Error(dualLocked);
         if (latest.mode !== 'subscription-first') throw new Error('本地模拟期间，订阅任务只可查看、暂停或取消。');
         const resume = action === 'resume';
-        const title = (resume ? '恢复' : '调整') + '订阅任务 #' + current.id;
-        if (!await window.__uiConfirm('这项任务使用 ' + labels[current.config.executor] +
-          ' 订阅会话。后续派发会发送任务要求与所填材料，请确认没有凭据或隐私数据。', {
-            title, ok: resume ? '确认恢复' : '确认调整'
+        const title = (resume ? '恢复' : '调整') + (isDual ? '独立协作任务 #' : '订阅任务 #') + current.id;
+        if (!await window.__uiConfirm('后续派发会发送任务要求与所填材料，请确认没有凭据或隐私数据。' +
+          '\n' + channel(current.config.executor) + (current.team ? teamConsent(current.team.memoryKey) : ''), {
+            title, ok: isDual ? '允许使用充值余额' : resume ? '确认恢复' : '确认调整'
           })) return;
+        if (isDual) payload.confirmRecharge = true;
       }
       if (payload.action === 'create' && payload.executor !== 'simulation') {
         const n = payload.budget == null ? '未知' : payload.budget;
-        if (!await window.__uiConfirm('只发送当前任务与所填合成材料。请确认没有凭据或真实隐私数据。最多派发 ' + n +
-          ' 次，DSH 与 Codex 共用 ChatGPT 订阅。无法核验时停止。', {title:'使用 ' + labels[payload.executor] + ' 独立会话',ok:'确认派发'})) return;
+        const isDual = payload.executor === 'dual';
+        if (isDual && !dualAvailable(latest)) throw new Error(dualLocked);
+        const team = collaborative(payload.executor);
+        const scope = team ? '根据目标拆分合成任务并追加独立复核。' : '只发送当前任务与所填合成材料。';
+        if (!await window.__uiConfirm(scope + '请确认没有凭据或隐私数据。最多派发 ' + n +
+          ' 次。额度无法核验时停止。\n' + channel(payload.executor) +
+          (team ? teamConsent(payload.memoryKey) : ''), {
+            title: isDual ? '自动协作将使用 DeepSeek 充值余额' : team ? '使用 Codex 与 DSH 自动协作' : '使用 ' + labels[payload.executor] + ' 独立会话',
+            ok: isDual ? '允许使用充值余额' : '确认派发'
+          })) return;
+        if (isDual) payload.confirmRecharge = true;
+      }
+      // 确认期间服务可能重启或额度已被其他任务占用。不沿用旧配置下的许可。
+      if (payload.confirmRecharge) {
+        const checked = await api({ id: payload.id });
+        const changed = !dualAvailable(checked) || ['capMicros', 'floorMicros', 'remainingMicros', 'expires']
+          .some(key => latest.trial[key] !== checked.trial[key]);
+        if (changed || (payload.id != null && checked.job?.config?.executor !== 'dual')) {
+          await refresh();
+          throw new Error('独立协作额度或配置发生变化，未提交。请重新核对。');
+        }
       }
       const fingerprint = JSON.stringify(payload);
       if (retry?.fingerprint !== fingerprint) retry = { fingerprint, key: crypto.randomUUID() };
@@ -484,7 +749,8 @@
       older = undefined;
       if (clear && el('request').value.trim() === payload.text) el('request').value = '';
       if (el('settings').open) el('settings').close();
-      el('notice').textContent = created ? '任务 #' + result.id + ' 已加入本机队列' :
+      if (retire) output.textContent = '记忆 #' + payload.memoryId + ' 已停用';
+      else el('notice').textContent = created ? '任务 #' + result.id + ' 已加入本机队列' :
         result.mode ? '查询未调用模型 · ' + (result.job ? result.job.label + ' · 已用 ' + result.job.used + '/' + fmt(result.job.budget) + ' 次' : '暂无任务') : '任务 #' + result.id + ' 已更新';
       await refresh(result.id ?? current?.id);
     } catch (error) {
@@ -500,6 +766,14 @@
   config.onsubmit = e => {
     e.preventDefault();
     const values = Object.fromEntries(new FormData(config));
+    if (!editing && collaborative(values.executor)) {
+      values.memoryKey ??= '';
+      if (el('memoryOn').checked && !/^[\p{Script=Han}a-zA-Z0-9_.-]{1,48}$/u.test(values.memoryKey)) {
+        text('settingsError', '主题名限 1–48 个汉字、字母、数字或 . _ -');
+        config.elements.memoryKey.focus();
+        return;
+      }
+    }
     for (const k of ['budget', 'limit', 'totalLimit', 'retries', 'after', 'tokenLimit', 'totalTokenLimit']) {
       if (k in values) values[k] = values[k] === '' ? null : Number(values[k]);
     }
@@ -513,6 +787,76 @@
       el('settings').close();
     }
   };
+  // 预览拥有自己的合成状态。不会读写草稿、当前任务、账号或持久记忆。
+  function setupTour() {
+    const demo = el('walkthrough');
+    const stages = [
+      ['梳理需求', 'DSH SDK', 'DeepSeek Flash', '从一句话中提取门槛与优惠额', '整理后的约束', '订单达到 100 元即可减免 20 元，恰好 100 元也可用券。'],
+      ['编写实现', 'Codex CLI', 'GPT-6.3 Astra', '结算分支需要考虑金额精度', '交给下一步的逻辑', '用分为单位计算。订单满 10,000 分减 2,000 分，未达到门槛时原价结算。'],
+      ['边界测试', 'Codex CLI', 'GPT-6.3 Astra', '验证临界值，独立会话检查覆盖', '边界用例与预期', '99.99 元按原价结算，100 元应付 80 元，100.01 元应付 80.01 元。'],
+      ['独立复核', 'DSH SDK', 'DeepSeek Flash', '切换模型，按原始要求交叉核对', '复核结论', '门槛、减免额和三个边界预期一致。复核通过后再记录项目规则。']
+    ];
+    const steps = stages.map(([title, runner, model, reason], i) => {
+      const b = element('button', '', 'sampleStage');
+      b.dataset.family = runner === 'DSH SDK' ? 'dsh' : 'codex';
+      b.append(element('span', '0' + (i+1) + '   ' + title), element('strong', runner),
+        element('b', model), element('small', reason));
+      b.onclick = () => { stop(); highlight(i); };
+      return b;
+    });
+    el('sampleSteps').replaceChildren(...steps);
+    let timer, corrected = false;
+    function stop() {
+      clearTimeout(timer);
+      timer = undefined;
+      el('replay').lastChild.textContent = '播放分工';
+      el('replay').querySelector('use').setAttribute('href', '#i-play');
+    }
+    function highlight(i) {
+      steps.forEach((s, k) => {
+        s.setAttribute('aria-pressed', i === k);
+        s.classList.toggle('passed', k < i);
+      });
+      const entry = stages[i];
+      el('sampleProof').replaceChildren(element('b', entry[4]), element('span', entry[5]));
+    }
+    function play(i) {
+      highlight(i);
+      if (i === steps.length-1) return stop();
+      el('replay').lastChild.textContent = '暂停播放';
+      el('replay').querySelector('use').setAttribute('href', '#i-pause');
+      timer = setTimeout(() => play(i+1), 1800);
+    }
+    el('replay').onclick = () => {
+      if (timer !== undefined) stop();
+      else play(0);
+    };
+    function recall(mode) {
+      const retired = mode === 'retired';
+      if (mode === 'saved') corrected = false;
+      if (mode === 'corrected') corrected = true;
+      el('again').disabled = retired;
+      el('correct').disabled = corrected || retired;
+      el('retireSample').disabled = retired;
+      const lesson = corrected ? '满 120 元减 20 元' : '满 100 元减 20 元';
+      const note = { saved:'两方已核验', corrected:'更正后已复核，旧规则失效', duplicate:'重复规则未新增',
+        retired:'已停用，旧版本不会恢复' }[mode];
+      el('sampleRecall').replaceChildren(element('b', retired ? '下次不带入规则' : '下次只带入「' + lesson + '」'), element('span', note));
+    }
+    const reset = () => recall('saved');
+    el('again').onclick = () => recall('duplicate');
+    el('correct').onclick = () => recall('corrected');
+    el('retireSample').onclick = () => recall('retired');
+    el('restoreSample').onclick = reset;
+    demo.onclose = stop;
+    el('tour').onclick = () => {
+      reset();
+      highlight(2);
+      demo.showModal();
+      demo.scrollTop = 0;
+    };
+  }
+  setupTour();
   el('example').onclick = async () => {
     const box = el('request');
     if (box.value.trim() && !await window.__uiConfirm('替换当前草稿与下次派工设置，使用本地模拟。', {
@@ -556,7 +900,9 @@
   el('history').onclick = () => {
     el('evidence').hidden = true;
     lastDetail = '';
+    text('memoryNotice', '');
     el('detail').showModal();
+    paintDetail(latest);
     refresh();
   };
   el('detail').onclose = () => { older = undefined; };

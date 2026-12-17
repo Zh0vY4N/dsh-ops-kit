@@ -17,10 +17,12 @@ npm pack --offline
 | `npm run test:package` | 额外文件、隐私样例和被改过的副本能被识别，原有用户文件保留 |
 | `npm run test:panel` | 本地模拟、排队、中断恢复和预算限制符合测试断言 |
 | `npm run test:guards` | 使用模拟接口检查真实会话的准入条件，不消耗真实配额 |
+| `npm run test:team` | 测试目标拆解、任务分配、独立复核、项目记忆和中断重开 |
+| `npm run test:deepseek` | 使用合成数据检查独立协作的账户与余额限制，不触发实际扣费 |
 | `npm run demo` | 独立子进程写入进度，重开同一个临时数据库完成 100 步演练 |
 | `npm run audit:package` | 逐文件扫描通过，npm 实际打包清单与 Skill 公开清单一致 |
 
-`npm test` 包含表格前四项。自检使用临时合成项目。可用 `KIT_TMPDIR` 指定已存在的临时目录，用 `KIT_SKILL_DEST` 只读核对已有副本。显式指定 `KIT_FIXTURE` 和 `KIT_GUARD` 时，自检会对这些测试目录执行日结写入，请只使用可丢弃的夹具。
+`npm test` 包含表格前六项。自检使用临时合成项目。可用 `KIT_TMPDIR` 指定已存在的临时目录，用 `KIT_SKILL_DEST` 只读核对已有副本。显式指定 `KIT_FIXTURE` 和 `KIT_GUARD` 时，自检会对这些测试目录执行日结写入，请只使用可丢弃的夹具。
 
 ## 公开范围
 
@@ -35,7 +37,7 @@ npm pack --offline
 在空目录执行以下命令，把文件名替换为上一步产物的实际路径。不要将真实配置放进安装目录。
 
 ```sh
-npm install --offline --ignore-scripts --no-audit --no-fund ../zh0vy4n-dsh-ops-kit-0.2.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ../zh0vy4n-dsh-ops-kit-0.3.0.tgz
 npx --no-install dsh-ops-kit --help
 node node_modules/@zh0vy4n/dsh-ops-kit/scripts/selfcheck.mjs
 npx --no-install dsh-ops-kit

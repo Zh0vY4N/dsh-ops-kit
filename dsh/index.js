@@ -1,5 +1,5 @@
 /**
- * Host half of the dsh-ops-kit bundle: two tools that run the kit's own CLIs.
+ * DSH 工具入口。分工预览与面板共用本地算法，日结和检查转发到包内命令。
  *
  * 设计约束（改之前先读）:
  * 1. 这个插件只做转发，不含任何业务逻辑；dream/verify 的规则全在 bin/ 里。
@@ -158,9 +158,28 @@ function verifyTool(config) {
   };
 }
 
+function planTool() {
+  return {
+    name: 'kit_plan',
+    description: '离线拆解一个目标，列出每一步的执行环境、模型、理由和独立复核人。只预览分工，不发请求、不读项目记忆、不加入队列。目标仅填写合成文本。',
+    parameters: {
+      type: 'object', additionalProperties: false, required: ['goal'],
+      properties: {
+        goal: { type: 'string', minLength: 1, maxLength: 2048 },
+        mode: { type: 'string', enum: ['dual', 'team'], description: 'dual 预览独立协作，team 预览共用订阅' }
+      }
+    },
+    isConcurrencySafe: () => true,
+    async execute(args) {
+      const { preview } = await import('../scripts/preview.mjs');
+      return '[kit] ' + JSON.stringify(preview(args?.goal, args?.mode));
+    }
+  };
+}
+
 export function apply(ctx, config) {
   const cfg = config || {};
-  const tools = [dreamTool(cfg), verifyTool(cfg)];
+  const tools = [planTool(), dreamTool(cfg), verifyTool(cfg)];
   const register = function (tool) {
     try {
       if (typeof ctx.effect === 'function') ctx.effect(function () { return ctx.tools.register(tool) });
