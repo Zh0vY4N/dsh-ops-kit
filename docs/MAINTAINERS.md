@@ -1,67 +1,50 @@
 # 维护者手册
 
-只给**改这套 kit 的人**看。装它、用它干活的人读 `README.md` 就够。
+## 把一次修改验到可以分发
 
-## 1. 脱敏清单（把这套东西开出去之前必须处理）
+在仓库根目录使用 Node.js 24+、npm 和 Python 3.10+。插件与传统 Skill 工具仍支持 Node.js 20+。这些命令可以离线运行。
 
-结构可以开源，**数据和凭据不行**。下面每一条都是从源仓库往外拷时最容易顺手带出去的：
-
-1. **带明文密钥的部署配置（`wrangler.toml` 一类）与任何 `*.key`。** 这些文件里的值是线上鉴权本身（推送、心跳、通知），拿到就能替持有者发消息；而且这类配置常被整目录上传到公开静态站，密钥等于已经贴在网上。
-2. **采集端的去重水位文件（`*-seen.json` 一类）。** 里面是条目指纹、抓取时间和机器标识，能反推数据来源、抓取频率和「哪些内容被特意跳过」。
-3. **账号/凭据文件（`portal-account.json` 一类）。** 登录态与身份字段同库；泄漏等于把「谁在这台机器上采集」和「用什么身份采集」一起交出去。
-4. **学号 / 姓名 / 手机号等身份字段（任何日志、状态卡、探针夹具里）。** 可直接关联到具体个人，属于个人信息，不是「示例数据」。
-5. **安装包（`web/app/*.apk` 一类）。** 包内含接口地址、版本常量、内测码与签名信息，且体积大、容易被顺手当成「分发渠道」。
-6. **`.probe/` 里带真实数据的夹具（`a.json` / `p.json` / `s.json` 一类）。** 真实条目原文 + 时间 + 来源，等于把采集结果连同采集能力一起送人；夹具只保留结构和字段名，值全部换占位符。
-7. **lessons / guardrails 的正文。** 结构（分组、卡字段、已废止口径、豁免段）可以开源，条目内容要换成通用示例——真实条目里常带业务内部叫法和失效时间点。
-
-处理方式：开源副本只留 `*.example` 与空模板，真实配置、真实夹具、真实条目留在私有仓库；提交前跑一遍关键词检查（业务名、绝对路径、密钥前缀）确认命中为 0：
-
-```bash
-grep -rn "<业务名>\|<业务域名>\|D:/\|C:/" . --include=*.md --include=*.mjs --include=*.py --include=*.json
+```sh
+npm test
+npm run demo
+npm run audit:package
+npm pack --offline
 ```
 
-## 2. 改名：四处联动，一条命令
+| 命令 | 通过条件 |
+| --- | --- |
+| `npm run selfcheck` | 语法、配置、日结写入、无法解析时的告警、无配置退出、插件执行和 Skill 副本核对均通过 |
+| `npm run test:package` | 额外文件、隐私样例和被改过的副本能被识别，原有用户文件保留 |
+| `npm run test:panel` | 本地模拟、排队、中断恢复和预算限制符合测试断言 |
+| `npm run test:guards` | 使用模拟接口检查真实会话的准入条件，不消耗真实配额 |
+| `npm run demo` | 独立子进程写入进度，重开同一个临时数据库完成 100 步演练 |
+| `npm run audit:package` | 逐文件扫描通过，npm 实际打包清单与 Skill 公开清单一致 |
 
-包名一发布就改不动，所以先定名再发。四处指：`package.json.name`（全名，可带 scope）、`cordis.patch.yml` 的 `id`（短名）与 `name`（全名）、`dsh/index.js` 的 `export const name`（短名）、`SKILL.md` frontmatter 的 `name`（短名）。
+`npm test` 包含表格前四项。自检使用临时合成项目。可用 `KIT_TMPDIR` 指定已存在的临时目录，用 `KIT_SKILL_DEST` 只读核对已有副本。显式指定 `KIT_FIXTURE` 和 `KIT_GUARD` 时，自检会对这些测试目录执行日结写入，请只使用可丢弃的夹具。
 
-```bash
-node scripts/rename-package.mjs --check                     # 只比对，四处不一致就退出 1
-node scripts/rename-package.mjs @你的scope/dsh-ops-kit       # 统一改（短名自动去掉 scope）
-node scripts/selfcheck.mjs                                  # 其中一步专门验四处一致
+## 公开范围
+
+`package.json` 的 `files` 逐条列出要分发的文件。npm 自动附带的 `package.json` 也在比对范围内。新增面板文件、文档、测试和本地化资源时同步登记，保持精确文件名。复制 Skill 请使用 `scripts/sync-skill.mjs`，直接拷贝整个仓库可能带出个人配置。
+
+`npm pack` 默认经 `prepack` 执行离线检查。它会拦截非公开文件类型、目录和通配符、路径链接、缺失文件、常见账号标识、本机路径、联系方式及凭据特征。检查只报告类别和所在行。不要用 `--ignore-scripts` 绕过正式打包的检查。
+
+自动检查有边界。将源码上传到公开仓库前还要单独检查 Git 变更和历史，手工检查组织内部名称、任务原文、会话内容、日志、数据目录、密钥文件与本机配置。截图只用合成项目，逐屏检查浏览器标签、地址栏、侧栏和浮层。PNG 元数据检查无法判断像素内容。视频、字幕与音频需单独复核。
+
+## 独立安装回归
+
+在空目录执行以下命令，把文件名替换为上一步产物的实际路径。不要将真实配置放进安装目录。
+
+```sh
+npm install --offline --ignore-scripts --no-audit --no-fund ../zh0vy4n-dsh-ops-kit-0.2.0.tgz
+npx --no-install dsh-ops-kit --help
+node node_modules/@zh0vy4n/dsh-ops-kit/scripts/selfcheck.mjs
+npx --no-install dsh-ops-kit
 ```
 
-## 3. 发布链路（维护者手动）
+在未设置 `DSH_OPS_SUBSCRIPTION` 的终端启动，确认首页只提供模拟执行。用 `Ctrl+C` 退出。在真实 DSH 宿主安装、调用订阅服务和发布到远端均属于独立操作，模拟检查不能证明这些步骤已经完成。
 
-```bash
-npm login   --registry=https://registry.npmjs.org
-npm whoami  --registry=https://registry.npmjs.org
-npm publish --registry=https://registry.npmjs.org --access public --otp=123456
-npm view <name> version --registry=https://registry.npmjs.org
-```
+## 分支改名与发布
 
-发布 **必须** 指向 npmjs；国内常用镜像只用于装包（镜像不接受个人发布，注册页会直接报 `Public registration is not allowed`）。scoped 包必须带 `--access public`。
+派生包可运行 `node scripts/rename-package.mjs @your-scope/your-kit`，再运行 `node scripts/rename-package.mjs --check`，核对包名、Cordis 补丁、DSH 插件和 Skill 名称。派生仓库还需同步更新仓库链接、示例命令和本地化文案。
 
-### 常见报错对照
-
-| 报错 | 真正原因 | 怎么办 |
-|---|---|---|
-| `E403 ... Two-factor authentication or granular access token with bypass 2fa enabled is required` | 账号没现取 2FA 码，或 token 没勾 bypass | 加 `--otp=<6位>`；或建 granular token（Read and write + bypass 2FA）写进用户级 .npmrc |
-| `E409 ... Cannot publish over previously staged version "x.y.z"` | 上一次 2FA 未完成，版本被暂存 | 先 `npm stage list <name>`：有就 `npm stage approve <id> --otp=`，不想留账就 `npm version patch --no-git-tag-version` 换个版本号重发 |
-| `E404` 于 `npm view` | 还没发布成功（不是名字问题） | 先让 `npm publish` 成功再看 |
-| `E404` 于 `curl registry.npmjs.org/<name>` | 名字空闲 | 正常，可以占 |
-
-### 发出去之后验三层
-
-1. `npm view <name> version` 回版本号。
-2. 干净目录 `npm i <name>` → 解开的包目录里跑 `node scripts/selfcheck.mjs` 全绿（只有夹具/副本相关项 SKIP）。
-3. 插件面板 `install_bundle target=<node_modules 里的包目录>` → 工具列表出现 `kit_dream` / `kit_verify`。
-
-## 4. 发新版
-
-```bash
-npm version patch --no-git-tag-version     # 目录没有 git 仓库时必须加这个开关
-node scripts/selfcheck.mjs
-npm publish --registry=https://registry.npmjs.org --access public --otp=123456
-```
-
-npm 上同一版本号不可覆盖，改了 README 也要发新版本号才看得到。
+正式发布前先核对版本、变更记录、许可证、公开链接和最终归档。由维护者确认范围并使用自己的发行流程。仓库不保存发布凭据。

@@ -5,11 +5,10 @@ setlocal
 chcp 65001 >nul 2>&1
 cd /d "%~dp0"
 
-set "PY_EXE="
 for %%P in (python.exe) do if not defined PY_EXE if exist "%%~$PATH:P" set "PY_EXE=%%~$PATH:P"
 if not defined PY_EXE if exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" set "PY_EXE=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
 if not defined PY_EXE (
-  echo [kit] python.exe not found. Install Python 3.10+ or set PY_EXE=D:\path\to\python.exe
+  echo [kit] python.exe not found. Install Python 3.10+ or set PY_EXE to its full path.
   if not defined KIT_NOPAUSE pause
   exit /b 2
 )

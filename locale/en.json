@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Ops Kit (dream + verify gates)",
-    "description": "Memory layering, dream passes, and a pre-release static gate for long-running agents, plus coordinator and subagent discipline."
+    "title": "DSH Ops Kit · Local task console",
+    "description": "Track Codex and DSH tasks, set limits and resume from checkpoints. Start the console manually in offline simulation mode. The plugin adds project memory and release checks."
   }
 }

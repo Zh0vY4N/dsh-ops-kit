@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN" data-view="studio">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>指挥部 2.0 · DSH Ops Kit</title>
+<link rel="stylesheet" href="/dispatch.css">
+</head>
+<body>
+<svg class="sprites" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="m3 6 1.5 1.5L7 4.5M11 6h10M3 12l1.5 1.5 2.5-3M11 12h10M3 18l1.5 1.5 2.5-3M11 18h10"/></symbol>
+<symbol id="i-pie" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10zM14 2a9 9 0 0 1 8 8h-8z"/></symbol>
+<symbol id="i-cmd" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 2 8.5 3v6c0 6-6 10-8.5 11-2.5-1-8.5-5-8.5-11V5zM8 12l3 3 5-6"/></symbol>
+<symbol id="i-write" viewBox="0 0 24 24"><path d="M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6m-11 3 1-4 8-8 3 3-8 8z"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 3 10l8 3 3 8zM11 13 21 3"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 7h4m6 0h8m-18 10h9m6 0h3"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+<symbol id="i-flow" viewBox="0 0 24 24"><rect x="2" y="8" width="7" height="7" rx="2"/><rect x="15" y="2" width="7" height="7" rx="2"/><rect x="15" y="15" width="7" height="7" rx="2"/><path d="M9 12h3V5h3m-3 7v6h3"/></symbol>
+<symbol id="i-stack" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+<symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 7V3h-2M3 13H1m22 0h-2M9 12v2m6-2v2"/><rect x="3" y="7" width="18" height="13" rx="4"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M8 4.5l9 5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l3.5 2"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3.4"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 11a9 9 0 0 0-16-5L3 9m0-6v6h6m-6 4a9 9 0 0 0 16 5l2-3m0 6v-6h-6"/></symbol>
+</defs></svg>
+<div class="layout">
+  <aside class="rail-nav">
+    <div class="brand"><svg class="brandIcon" viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" d="M2 11 18 2l16 9-16 9z"/><path fill="currentColor" d="m2 17 5-3 11 6 11-6 5 3-16 9z" opacity=".7"/><path fill="currentColor" d="m2 24 5-3 11 6 11-6 5 3-16 9z" opacity=".4"/></svg>指挥部 <small>2.0</small></div>
+    <nav aria-label="面板导航">
+      <small>工作区</small>
+      <a href="#dispatch" class="active"><svg aria-hidden="true"><use href="#i-home"/></svg>调度工作台</a>
+      <a href="#compose"><svg aria-hidden="true"><use href="#i-write"/></svg>发送指令</a>
+      <a href="#queue"><svg aria-hidden="true"><use href="#i-list"/></svg>当前任务</a>
+      <a href="#flow"><svg aria-hidden="true"><use href="#i-flow"/></svg>执行流程</a>
+      <small>跟踪</small>
+      <a href="#localQueue"><svg aria-hidden="true"><use href="#i-stack"/></svg>本机任务<span id="railCount"></span></a>
+      <a href="#activity"><svg aria-hidden="true"><use href="#i-clock"/></svg>执行记录</a>
+      <a href="#limits"><svg aria-hidden="true"><use href="#i-shield"/></svg>上下文与额度</a>
+      <a href="#moneyCard"><svg aria-hidden="true"><use href="#i-pie"/></svg>用量明细</a>
+    </nav>
+    <div class="rail-end"><svg aria-hidden="true"><use href="#i-shield"/></svg> <div>本机运行<small>127.0.0.1</small></div></div>
+  </aside>
+  <main>
+    <header>
+      <div class="crumb"><b>DSH Ops Kit</b><span> / </span><span id="crumbTitle">调度工作台</span></div>
+      <div class="views" role="group" aria-label="切换布局">
+        <button data-layout="studio" aria-pressed="true"><i></i>A 云白</button>
+        <button data-layout="graph" aria-pressed="false"><i></i>B 夜航</button>
+        <button data-layout="timeline" aria-pressed="false"><i></i>C 松绿</button>
+      </div>
+      <label class="refresh"><svg aria-hidden="true"><use href="#i-refresh"/></svg>自动刷新<input type="checkbox" id="auto" checked></label>
+    </header>
+    <div class="content">
+      <section id="dispatch">
+        <div class="title"><h1>调度工作台</h1><span id="connection"><i></i>连接中</span>
+          <span class="safety"><svg aria-hidden="true"><use href="#i-shield"/></svg><b id="modeName">本地模拟</b><span>禁止自动付费</span></span></div>
+        <div id="queueError" role="alert" hidden></div>
+        <form id="compose" class="surface">
+          <div class="heading"><h2><svg aria-hidden="true"><use href="#i-write"/></svg>发送指令</h2><span id="defaults"></span></div>
+          <div class="editor">
+            <textarea id="request" required rows="3" maxlength="24000" aria-label="需求或本机指令" placeholder="输入任务，或给当前任务补充要求…&#10;每行一步，Ctrl + Enter 发送"></textarea>
+            <div class="tools">
+              <label class="choose"><svg aria-hidden="true"><use href="#i-bot"/></svg><select id="executor" disabled aria-label="下次派工的执行器">
+                <option value="simulation">本地模拟</option><option value="codex" disabled>Codex</option><option value="dsh" disabled>DSH</option>
+              </select><svg aria-hidden="true"><use href="#i-down"/></svg></label>
+              <button type="button" id="options" class="ghost" disabled><svg aria-hidden="true"><use href="#i-settings"/></svg>执行设置</button>
+              <button type="submit" class="primary" id="send" disabled><svg aria-hidden="true"><use href="#i-send"/></svg>发送指令</button>
+            </div>
+          </div>
+          <div class="quick"><button type="button" id="example">填入示例</button><button type="button" data-say="状态">查状态</button><button type="button" data-say="剩余额度">查额度</button><button type="button" data-say="补充：">补充要求</button><button type="button" data-say="更正：">更正</button></div>
+          <div id="notice" role="status"></div>
+        </form>
+        <section id="queue" class="surface">
+          <div class="heading"><h2><svg aria-hidden="true"><use href="#i-list"/></svg>当前任务</h2><span id="pending"></span></div>
+          <div class="empty" id="idle"><svg aria-hidden="true"><use href="#i-stack"/></svg><b>还没有任务</b><span>发送指令后可在这里暂停、调整和查看结果</span></div>
+          <div id="job" hidden>
+            <div class="picker"><select id="pick" aria-label="选择任务"></select><button id="newer" hidden>最新</button><button id="older" hidden>更早</button></div>
+            <div class="statusLine"><b id="stage"></b><span id="work"></span></div>
+            <div id="progress"><i></i></div>
+            <p id="next"></p>
+            <div class="controls"><button id="pause"><svg aria-hidden="true"><use href="#i-pause"/></svg>暂停</button><button id="resume"><svg aria-hidden="true"><use href="#i-play"/></svg>恢复</button><button id="edit">调整</button><button id="history">步骤与证据</button><button id="cancel" class="danger">取消</button></div>
+          </div>
+        </section>
+        <section id="flow" class="surface">
+          <div class="heading"><h2><svg aria-hidden="true"><use href="#i-flow"/></svg>执行流程</h2><span id="flowMode"></span><button id="enlarge" class="icon" title="展开流程" aria-label="展开流程" aria-pressed="false"><svg aria-hidden="true"><use href="#i-expand"/></svg></button></div>
+          <div id="flowBoard">
+            <svg id="wires" aria-hidden="true"></svg>
+            <div id="flowInput" class="node"><svg aria-hidden="true"><use href="#i-write"/></svg><strong>接收指令</strong><span></span></div>
+            <div id="flowContext" class="node"><svg aria-hidden="true"><use href="#i-stack"/></svg><strong>上下文</strong><span></span></div>
+            <div id="flowCodex" class="node"><svg aria-hidden="true"><use href="#i-cmd"/></svg><strong>Codex</strong><span></span></div>
+            <div id="flowDsh" class="node"><svg aria-hidden="true"><use href="#i-bot"/></svg><strong>DSH</strong><span></span></div>
+            <div id="simNode" class="node"><svg aria-hidden="true"><use href="#i-bot"/></svg><strong>本地模拟</strong><span></span></div>
+            <div id="flowReview" class="node"><svg aria-hidden="true"><use href="#i-shield"/></svg><strong>核对回执</strong><span></span></div>
+            <div id="flowResult" class="node"><svg aria-hidden="true"><use href="#i-box"/></svg><strong>保存结果</strong><span></span></div>
+          </div>
+          <div class="flowFoot"><span id="flowSession"></span><div class="leg"><span>已完成</span><span>进行中</span><span>待执行</span></div></div>
+        </section>
+        <section id="limits" class="surface">
+          <div class="heading"><h2><svg aria-hidden="true"><use href="#i-pie"/></svg>上下文与额度</h2><span id="quotaTime"></span></div>
+          <div id="meters">
+            <div class="meter"><span id="unitLabel">单轮输入</span><b id="tokenValue">—</b><div><i id="tokenBar"></i></div></div>
+            <div class="meter"><span id="shortLabel">已用次数</span><b id="shortValue">—</b><div><i id="shortBar"></i></div></div>
+            <div class="meter"><span id="weekLabel">已验收步骤</span><b id="weekValue">—</b><div><i id="weekBar"></i></div></div>
+          </div>
+          <div id="quotaInfo"></div>
+        </section>
+        <section id="localQueue" class="surface">
+          <div class="heading"><h2><svg aria-hidden="true"><use href="#i-stack"/></svg>本机任务</h2><span id="jobCount"></span><button id="seeAll" class="link" hidden>展开</button></div>
+          <div id="jobRows"></div>
+        </section>
+        <section id="activity" class="surface">
+          <div class="heading"><h2><svg aria-hidden="true"><use href="#i-clock"/></svg>执行记录</h2><button id="inspect" class="link">查看证据</button></div>
+          <div id="recentLog"></div>
+        </section>
+      </section>
+      <section id="moneyCard" class="surface">
+        <div class="heading"><h2><svg aria-hidden="true"><use href="#i-pie"/></svg>用量明细</h2><span>本机累计</span></div>
+        <div id="costs"></div>
+      </section>
+    </div>
+  </main>
+</div>
+<dialog id="settings" aria-labelledby="settingsTitle"><form id="preferences"><h2 id="settingsTitle">执行设置</h2><p id="execHint"></p><div class="fields">
+<label>执行器<select name="executor"></select></label>
+<label>模型偏好<select name="route"></select></label>
+<label data-new id="scenarioLabel">模拟情形<select name="scenario"></select></label>
+<label>最多派发次数<input name="budget" type="number" min="0" max="10000" placeholder="留空表示未知"></label>
+<label>每步最多重试次数<input name="retries" type="number" min="0" max="10" required></label>
+<label>单轮输入上限（字节）<input name="limit" type="number" min="512" max="32768" required></label>
+<label>累计输入上限（字节）<input name="totalLimit" type="number" min="0" max="100000000" placeholder="可选"></label>
+<label>单轮 token 预算<input name="tokenLimit" type="number" min="2048" max="131072" required></label>
+<label>累计 token 预算<input name="totalTokenLimit" type="number" min="0" max="100000000" placeholder="可选"></label>
+<label data-new>先等指定任务验收通过<input name="after" type="number" min="1" placeholder="可选"></label>
+<label class="wide" data-new>合成材料（逻辑文件名 | 片段，每行一个，@序号限定步骤）<textarea name="files" rows="2" maxlength="8000" placeholder="@1 src/list.js | 只给第一步的片段"></textarea></label>
+<label data-edit class="wide">最新更正<textarea name="latest" rows="2" maxlength="2048"></textarea></label>
+<label data-edit class="wide">保留的补充要求<textarea name="additions" rows="2"></textarea></label>
+<label>范围<textarea name="scope" rows="2" maxlength="2048"></textarea></label>
+<label>禁令<textarea name="forbidden" rows="2" maxlength="2048"></textarea></label>
+<label class="wide">验收条件<textarea name="acceptance" placeholder="可填 结果等于：37 做精确核对" rows="2" maxlength="2048"></textarea></label></div><div class="dialog-actions"><span id="settingsNote"></span><button type="button" data-close>返回</button><button class="primary">保存</button></div><p role="alert" id="settingsError"></p></form></dialog>
+<dialog id="detail" aria-labelledby="detailTitle"><div class="dialog-actions"><h2 id="detailTitle">步骤与证据</h2><button data-close>关闭</button></div><div id="detailResult" hidden></div><div id="facts"></div><ol id="steps"></ol><div class="dialog-actions"><h3>本机日志</h3><button id="recentEvents">最新</button><button id="previousEvents">更早</button><form id="lookup"><input type="number" min="1" required placeholder="证据编号" aria-label="证据编号"><button>定位</button></form></div><div id="events"></div><pre class="log" id="evidence" hidden></pre></dialog>
+<dialog id="question" aria-labelledby="qTitle"><form method="dialog"><h2 id="qTitle"></h2><p id="qMessage"></p><div class="dialog-actions"><button value="no" autofocus>返回</button><button class="danger" value="yes" id="qYes">确认</button></div></form></dialog>
+
+<script src="/dispatch.js"></script>
+</body>
+</html>

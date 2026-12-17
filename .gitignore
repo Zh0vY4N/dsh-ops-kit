@@ -7,3 +7,15 @@ kit.config.repo.json
 *.log
 node_modules/
 package-lock.json
+*.tgz
+*.zip
+*.sqlite*
+*.db
+*.db-*
+*.jsonl
+.env
+.env.*
+.npmrc
+*.key
+*.pem
+.dsh-ops-kit/

@@ -1,22 +1,24 @@
 #!/usr/bin/env node
 /**
  * dsh-ops-kit 自检（不依赖 bash）——Windows 的 cmd / PowerShell 里也能直接跑。
- * 与 scripts/selfcheck.sh 同一套 12 步；改完这套 kit 跑这一条，全绿才算没退化。
+ * Bash 也调用此入口。默认使用本地合成测试项目，不读取私有仓库的夹具。
  *
  * 用法：node scripts/selfcheck.mjs
- *   夹具不在（开源副本里通常没有）时对应步骤打 SKIP，不算失败。
+ *   如指定 KIT_FIXTURE、KIT_GUARD，应使用可写的专用测试目录。
  *   环境变量覆盖：KIT_FIXTURE / KIT_GUARD / NODE_BIN / PYTHON_BIN
  * 退出码：0 全过（允许 SKIP）／1 有 FAIL
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fixture, tempRoot } from './fixtures.mjs';
+import { publicFiles } from './audit-package.mjs';
 
 const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FIX = process.env.KIT_FIXTURE || path.resolve(KIT, '../../.probe/kit-smoke/e2e');
-const GUARD = process.env.KIT_GUARD || path.resolve(KIT, '../../.probe/kit-smoke/guard');
+const TMP = tempRoot();
+const FIX = process.env.KIT_FIXTURE || fixture(TMP);
+const GUARD = process.env.KIT_GUARD || fixture(TMP, true);
 const NODE = process.env.NODE_BIN || process.execPath;
 const PY = process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
 
@@ -33,18 +35,7 @@ function run(cmd, args, opts = {}) {
   return { code: r.status === null ? 1 : r.status, out: (r.stdout || '') + (r.stderr || ''), err: r.error };
 }
 
-// 临时目录：kit 目录 → 当前目录 → 系统临时目录
-let TMP = '';
-for (const cand of [path.join(KIT, '.selfcheck-tmp'), path.join(process.cwd(), '.selfcheck-tmp'), path.join(os.tmpdir(), 'dsh-ops-kit-selfcheck')]) {
-  try { fs.rmSync(cand, { recursive: true, force: true }); fs.mkdirSync(cand, { recursive: true }); TMP = cand; break; } catch { /* 下一个候选 */ }
-}
-const cleanup = () => { if (TMP) { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore */ } } };
-process.on('exit', cleanup);
-
-say('selfcheck  kit=' + KIT);
-say('           fixture=' + FIX);
-say('           guard=' + GUARD);
-say('           node=' + NODE + '  python=' + PY);
+say('selfcheck  Node.js ' + process.versions.node);
 
 // 1 语法
 let r = run(NODE, ['--check', path.join(KIT, 'bin/dream.mjs')]);
@@ -66,33 +57,22 @@ try {
 } catch (e) { why = e.message; }
 okCfg ? good('kit.config.example.json 可解析、必需键齐、无绝对路径') : bad('kit.config.example.json：' + why);
 
-// 3 硬编码盘符路径
-{
-  const targets = ['bin', 'dsh', 'scripts', 'package.json', 'kit.config.example.json'].map((p) => path.join(KIT, p));
-  const bad1 = [];
-  const walk = (p) => {
-    const st = fs.statSync(p);
-    if (st.isDirectory()) { for (const f of fs.readdirSync(p)) walk(path.join(p, f)); return; }
-    if (!/\.(m?js|py|sh|json|yml|md)$/.test(p)) return;
-    const t = fs.readFileSync(p, 'utf8');
-    if (/(^|[^A-Za-z0-9])[A-Za-z]:[\\/]/.test(t)) bad1.push(path.relative(KIT, p));
-  };
-  for (const t of targets) if (fs.existsSync(t)) walk(t);
-  bad1.length ? bad('出现盘符绝对路径：' + bad1.join(', ')) : good('bin/ dsh/ scripts/ package.json 与 example 里没有盘符绝对路径');
-}
+// 3 仅检查公开清单中的文件，避免递归读取目录内的本地私有数据。
+try { good('公开文件隐私检查通过，共 ' + publicFiles().size + ' 个文件'); }
+catch (error) { bad('公开文件检查失败 ' + (error.code || error.name === 'SyntaxError' ? '读取或解析错误' : error.message)); }
 
 const fixCfg = path.join(FIX, 'kit.config.json');
 // 4 夹具：daily
 if (fs.existsSync(fixCfg)) {
-  r = run(NODE, [path.join(KIT, 'bin/dream.mjs'), '--daily', '--apply', '--force'], { cwd: FIX });
-  r.code === 0 && r.out.includes('结论：')
+  r = run(NODE, [path.join(KIT, 'bin/dream.mjs'), '--config=' + path.resolve(fixCfg), '--daily', '--apply', '--force'], { cwd: FIX });
+  r.code === 0 && r.out.includes('结论：') && !r.out.includes('解析到 0 条')
     ? good('夹具 --daily --apply（' + grab(r.out, /结论：/) + '）')
     : bad('夹具 --daily --apply rc=' + r.code + '\n' + tail(r.out));
 } else skp('夹具 --daily（没有 ' + fixCfg + '）');
 
 // 5 夹具：verify 全跑
 if (fs.existsSync(fixCfg)) {
-  r = run(PY, [path.join(KIT, 'bin/verify.py'), '--probes=all'], { cwd: FIX });
+  r = run(PY, [path.join(KIT, 'bin/verify.py'), '--config=' + path.resolve(fixCfg), '--probes=all'], { cwd: FIX });
   r.code === 0 && r.out.includes('verify ok:')
     ? good('夹具 verify --probes=all（' + grab(r.out, /verify ok:/) + '）')
     : bad('夹具 verify --probes=all rc=' + r.code + '\n' + tail(r.out));
@@ -100,7 +80,7 @@ if (fs.existsSync(fixCfg)) {
 
 // 6 防呆：解析到 0 条
 if (fs.existsSync(GUARD)) {
-  r = run(NODE, [path.join(KIT, 'bin/dream.mjs'), '--daily', '--apply', '--force'], { cwd: GUARD });
+  r = run(NODE, [path.join(KIT, 'bin/dream.mjs'), '--config=' + path.resolve(GUARD, 'kit.config.json'), '--daily', '--apply', '--force'], { cwd: GUARD });
   r.code === 0 && r.out.includes('解析到 0 条')
     ? good('防呆：认不出的标题会 WARN「解析到 0 条」')
     : bad('防呆：认不出的标题会 WARN「解析到 0 条」rc=' + r.code + '\n' + tail(r.out));
@@ -109,7 +89,7 @@ if (fs.existsSync(GUARD)) {
 // 7 无配置时非 0 退出且不写文件
 if (!TMP) skp('无配置时非 0 退出（建不出临时目录）');
 else {
-  const dir = path.join(TMP, 'noconfig');
+  const dir = path.join(TMP, 'empty', 'noconfig');
   fs.mkdirSync(dir, { recursive: true });
   for (const f of ['bin/dream.mjs', 'bin/verify.py']) fs.copyFileSync(path.join(KIT, f), path.join(dir, path.basename(f)));
   const before = fs.readdirSync(dir).sort().join(',');
@@ -128,7 +108,7 @@ else {
   else {
     let gi = '';
     try { gi = fs.readFileSync(path.join(KIT, '.gitignore'), 'utf8'); } catch { /* 没有 .gitignore */ }
-    /^kit\.config\.json$/m.test(gi) ? good('本地实例配置（kit.config*.json）被 .gitignore 覆盖')
+    /^kit\.config\.json$/m.test(gi) && /^kit\.config\.repo\.json$/m.test(gi) ? good('本地实例配置（kit.config*.json）被 .gitignore 覆盖')
       : bad('本地实例配置没被 .gitignore 覆盖——它含本机真实路径，会被提交/开源');
   }
 }
@@ -170,21 +150,13 @@ r.code === 0 ? good('包名四处一致（package.json / cordis / dsh/index / SK
   else good('双击入口齐且纯 ASCII（check.bat / gate.bat）');
 }
 
-// 13 同步用的副本比对（有副本才验）
+// 13 默认只在临时目录中测试同步和全量比对，显式指定的已有副本只读核对。
 {
-  const dest = process.env.KIT_SKILL_DEST || path.resolve(KIT, '../../.claude/skills/dsh-ops-kit');
-  if (!fs.existsSync(dest)) skp('skills 副本不存在（' + dest + '）');
-  else {
-    // 关键文件逐字节比对（全量比对用 node scripts/sync-skill.mjs --check）
-    const key = ['SKILL.md', 'bin/dream.mjs', 'bin/verify.py', 'package.json'];
-    const diff = key.filter((f) => {
-      const a = path.join(KIT, f), b = path.join(dest, f);
-      if (!fs.existsSync(b)) return true;
-      return fs.readFileSync(a).compare(fs.readFileSync(b)) !== 0;
-    });
-    diff.length ? bad('skills 副本与仓库不一致：' + diff.join(', ') + '（跑 node scripts/sync-skill.mjs）')
-      : good('skills 副本与仓库一致（' + dest + '）');
-  }
+  const dest = process.env.KIT_SKILL_DEST || path.join(TMP, 'skill');
+  const args = [path.join(KIT, 'scripts/sync-skill.mjs'), dest];
+  if (!process.env.KIT_SKILL_DEST) r = run(NODE, args);
+  if (process.env.KIT_SKILL_DEST || r.code === 0) r = run(NODE, [...args, '--check']);
+  r.code === 0 ? good('Skill 副本与公开清单逐文件一致') : bad('Skill 副本校验失败 ' + tail(r.out));
 }
 
 say('———— ' + pass + ' passed, ' + fail + ' failed, ' + skip + ' skipped ————');

@@ -5,16 +5,14 @@
  * 1. name / inject 形态对（bundle 入口能被 dsh 当 Host 插件解析）；
  * 2. apply() 注册出 kit_dream 与 kit_verify 两个工具；
  * 3. 两个工具在夹具上真能跑通（exit=0）、输出带 [kit] 前缀。
- * 夹具不存在时只验前两项并打 SKIP 结论，退出码仍 0（开源副本里通常没有夹具）。
+ * 默认使用临时目录中的合成数据。显式指定 KIT_FIXTURE 时可改用其他测试项目。
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { apply, name, inject } from '../dsh/index.js'
+import { fixture, tempRoot } from './fixtures.mjs'
 
-const HERE = path.dirname(fileURLToPath(import.meta.url))
-const KIT = path.resolve(HERE, '..')
-const FIX = process.env.KIT_FIXTURE || path.resolve(KIT, '../../.probe/kit-smoke/e2e')
+const FIX = process.env.KIT_FIXTURE || fixture(tempRoot())
 const CFG = path.join(FIX, 'kit.config.json')
 
 const problems = []
@@ -32,7 +30,7 @@ const ctx = {
   tools: { register: function (t) { regs.push(t); return function () { const i = regs.indexOf(t); if (i >= 0) regs.splice(i, 1); }; } },
   effect: function (fn) { return fn(); }
 };
-apply(ctx, {});
+apply(ctx, { configPath: CFG });
 
 const names = regs.map(function (t) { return t && t.name });
 check(regs.length === 2, '注册了 2 个工具（实际 ' + regs.length + '）');
@@ -46,21 +44,23 @@ for (const t of regs) {
 let outDream = '';
 let outVerify = '';
 if (!fs.existsSync(CFG)) {
-  console.log('[kit] SKIP  夹具调用（没找到 ' + CFG + '）');
+  check(false, '指定的夹具应包含 kit.config.json');
 } else {
   const dream = regs.find(function (t) { return t.name === 'kit_dream' });
   const verify = regs.find(function (t) { return t.name === 'kit_verify' });
-  outDream = await dream.execute({ mode: 'daily', config: CFG }, {});
+  const before = fs.readdirSync(FIX, { recursive: true }).sort().join('\n');
+  outDream = await dream.execute({ mode: 'daily' }, {});
+  check(before === fs.readdirSync(FIX, { recursive: true }).sort().join('\n'), 'kit_dream 默认预览不新增文件');
   outVerify = await verify.execute({ probes: 'all', config: CFG }, {});
   check(outDream.indexOf('[kit] dream daily exit=0') >= 0, 'kit_dream 在夹具上 exit=0');
   check(outDream.indexOf('[kit] 结论') >= 0, 'kit_dream 输出带 [kit] 结论行');
   check(outVerify.indexOf('[kit] verify exit=0') >= 0, 'kit_verify 在夹具上 exit=0');
   check(outVerify.indexOf('[kit] verify ok') >= 0, 'kit_verify 输出带 [kit] verify ok');
+  if (!process.env.KIT_FIXTURE) check(outVerify.includes('1 个探针通过'), 'kit_verify 实际执行了合成探针');
 }
 
 if (problems.length) {
   console.log('[kit] 结论：plugin 自测不通过（' + problems.length + ' 项），先别装/别发');
   process.exit(1);
 }
-if (!outDream) console.log('[kit] 结论：plugin 自测通过（形态与注册 2 项，夹具调用 SKIP）');
-else console.log('[kit] 结论：plugin 自测通过（2 个工具注册成功，夹具上 dream/verify 均 exit=0）');
+console.log('[kit] 结论：plugin 自测通过（2 个工具注册成功，夹具上 dream/verify 均 exit=0）');
