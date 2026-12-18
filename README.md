@@ -6,7 +6,7 @@
 
 DSH Ops Kit 把分工、交接和项目记忆放在同一张流程图里。点开任一步，查看选择模型的理由、上一步交过来的结果，以及最后由谁复核。**模型可以换，会话可以重开，项目经验一直都在。**
 
-[下载源码](https://github.com/Zh0vY4N/dsh-ops-kit/archive/refs/heads/main.zip) · [npm](https://www.npmjs.com/package/@zh0vy4n/dsh-ops-kit) · [接入真实会话](#接入真实会话) · [安装 Skill 或插件](#安装-skill-或插件) · [MIT](LICENSE)
+[下载源码](https://github.com/Zh0vY4N/dsh-ops-kit/archive/refs/heads/main.zip) · [npm](https://www.npmjs.com/package/@zh0vy4n/dsh-ops-kit) · [接入真实会话](#接入真实会话) · [安装 Skill 或插件](#安装-skill-或插件) · [MIT](https://github.com/Zh0vY4N/dsh-ops-kit/blob/main/LICENSE)
 
 ## 输入一个目标，看团队怎么分工
 
@@ -39,19 +39,28 @@ npx @zh0vy4n/dsh-ops-kit@0.4.0 --open
 
 三种入口都只开本地模拟。浏览器未弹出时，打开终端显示的 [本机地址](http://127.0.0.1:8799/)。
 
-准备接入真实会话时，点 **模型与额度**。先关闭离线服务，再按[独立协作指南](docs/DEEPSEEK.md)配置账号和预算，用 `node scripts/panel.mjs` 启动。Codex 用 ChatGPT 订阅，DSH 用 DeepSeek 已充值余额。独立协作需要另行确认，最低保留 1.50 元。
+准备接入真实会话时，点 **模型与额度**。先关闭离线服务，再按[独立协作指南](https://github.com/Zh0vY4N/dsh-ops-kit/blob/main/docs/DEEPSEEK.md)配置账号和预算，用 `node scripts/panel.mjs` 启动。Codex 用 ChatGPT 订阅，DSH 用 DeepSeek 已充值余额。独立协作需要另行确认，最低保留 1.50 元。
 
 ![订单导出示例。Astra 规划与验收，DeepSeek Flash 梳理字段，GPT-6 Luna 设计逻辑。](https://raw.githubusercontent.com/Zh0vY4N/dsh-ops-kit/main/docs/images/console.png)
 
-## 跨模型记忆怎样留下来
+## 换个模型，怎么复用上一条规则？
 
-两次导出的订单号不同，值得复用的是「订单编号只保留后四位」这条规则。面板里的 **订单导出** 主题展示了规则如何从一次交付进入下一次会话。
+在面板里选择 **体验自动协作**，打开「跨模型项目记忆」。用两笔虚构订单就能看清楚，它记住了什么。
+
+| 操作 | 你会看到什么 |
+| --- | --- |
+| 第一次交给 Codex | `ORD24153682` → `•••••••3682`。验收通过后，提取的规则是「订单编号只保留后四位」。 |
+| 点 **新会话复用** | DeepSeek 接手另一笔订单 `ORD49867125`，得到 `•••••••7125`。无需重新说明保留几位。 |
+| 点 **更正为保留后三位**，再点 **新会话复用** | 同一笔订单变成 `••••••••125`，可以看到新规则已替代旧规则。 |
+| 点 **停用规则** | 下次不再带入这条规则，旧版本也不会恢复。 |
+
+以上操作只改变离线示例。真实协作中，记忆默认关闭。要跨会话复用，先开启项目记忆，给两次任务选择相同的主题，例如 `订单导出`。
 
 1. **摘录原文。** 工作会话从当前要求里提出明确规则，独立会话核对原文与结果。本机再校验来源、安全条件及验收结果。真实会话只会保存本机能够识别并验证的短规则。候选冲突、缺少依据或无法识别时不自动保存。
 2. **按主题整理。** 每个主题最多一条有效规则，最长 360 个 UTF-8 字节。重复内容不叠加。用「更正」更新口径，在「步骤与证据」停用过期规则。历史证据保留，停用后旧版不会自动顶上。
 3. **只取当前规则。** 在同一数据目录精确匹配主题才会复用。新会话只需取回这条规则，无需带上旧订单或整段聊天。取回的规则会发给执行和复核模型，不能改变权限或预算。主题用于分组，无法隔离共用同一队列的用户。
 
-记忆默认关闭。模型判断可能出错，先用[两批验证步骤](docs/SKILLS.md)检查你关心的规则。任务和证据保存在本机，换电脑或换数据目录时需自行保留原数据。
+[查看两笔订单的验证步骤](https://github.com/Zh0vY4N/dsh-ops-kit/blob/main/docs/SKILLS.md)，核对新会话实际取回的规则。任务和证据保存在本机，换电脑或换数据目录时需自行保留原数据。
 
 ## 在终端预览分工
 
@@ -60,14 +69,6 @@ npx @zh0vy4n/dsh-ops-kit@0.4.0 --plan "设计订单导出功能，给出脱敏�
 ```
 
 这里使用**本地规则**，与关闭 Astra 自主规划时一致。同一个目标会得到三步预览，依次由 Flash 提取需求、Astra 设计测试、Flash 独立复核。命令不会派发任务、打开数据库或调用模型。首次使用 npx 需要下载软件包。
-
-## 真实会话验证记录
-
-上面的订单演示使用合成数据。我们另外用购物车满减验证了真实会话能否独立交接、验收并复用规则。
-
-> 为购物车写一行 JavaScript 结算表达式，列出 99、100、101 元三笔订单各应付多少钱。项目规则：满 100 元减 20 元。
-
-这次真实会话中，Astra 决定先算后写。DeepSeek Flash 核算出 99、80、81 元，GPT-6 Luna 整合出 `[99,100,101].map(x=>x>=100?x-20:x)`。另一个 Astra 会话验算三笔金额，确认刚好 100 元也减 20。启用同主题记忆后，只留下核对过的「满 100 元减 20 元」。新会话再问「买了 120 元，应付多少钱？」回答 100 元。
 
 ## 长任务中断后能接着跑吗
 
@@ -97,7 +98,7 @@ node scripts/demo.mjs
 | --- | --- | --- |
 | 本地模拟、体验示例、`--plan` | 无模型调用 | 默认可用 |
 | Codex、DSH 订阅适配器、共享订阅（自动协作） | 共用 ChatGPT 订阅，DSH 由适配器调用 Codex | 准备下表环境并显式开启订阅 |
-| 独立协作 | Codex 使用 ChatGPT 订阅，DSH 使用 DeepSeek 官方账号的**充值余额** | 另需独立登录、手动核价、设置余额底线和总预算、启用独立通道并确认消费。见[详细步骤](docs/DEEPSEEK.md) |
+| 独立协作 | Codex 使用 ChatGPT 订阅，DSH 使用 DeepSeek 官方账号的**充值余额** | 另需独立登录、手动核价、设置余额底线和总预算、启用独立通道并确认消费。见[详细步骤](https://github.com/Zh0vY4N/dsh-ops-kit/blob/main/docs/DEEPSEEK.md) |
 
 | 环境变量 | 启动前准备 |
 | --- | --- |
@@ -117,8 +118,8 @@ node scripts/demo.mjs
 | 你的目标 | 入口 |
 | --- | --- |
 | 给支持 Skill 的助手加载任务拆分、交接和验收方法 | `node scripts/sync-skill.mjs ../skills/dsh-ops-kit`，将末尾路径换成目标 Skill 目录，重开会话 |
-| 在 DSH 使用面板和工具 | 用宿主插件管理器加载本包，重开后查找 `/ops`。另有 `kit_plan`、`kit_dream`、`kit_verify`。见[安装步骤](docs/PLUGIN.md) |
-| 把检查直接接到仓库 | 将 [配置样例](kit.config.example.json) 复制为目标项目的 `kit.config.json`，按项目调整路径，运行下方命令 |
+| 在 DSH 使用面板和工具 | 用宿主插件管理器加载本包，重开后查找 `/ops`。另有 `kit_plan`、`kit_dream`、`kit_verify`。见[安装步骤](https://github.com/Zh0vY4N/dsh-ops-kit/blob/main/docs/PLUGIN.md) |
+| 把检查直接接到仓库 | 将 [配置样例](https://github.com/Zh0vY4N/dsh-ops-kit/blob/main/kit.config.example.json) 复制为目标项目的 `kit.config.json`，按项目调整路径，运行下方命令 |
 
 安装插件不会自动启动面板。三个工具使用 Node.js 20+，静态检查另需 Python 3.10+。`kit_plan` 无需项目配置，预览不会启动实际会话。仅加载可信项目的配置和探针，配置中的命令会在本机执行。
 
@@ -139,4 +140,4 @@ python -B bin/verify.py --config=../project/kit.config.json
 | 订阅选项不可用 | 先检查开关、登录目录和版本。核验失败时保留停派状态，切回模拟做验证 |
 | 准备改这个项目 | 使用 Node.js 24、npm、Python 3 运行 `npm test` 和 `npm run audit:package`。离线测试不消耗订阅 |
 
-[任务与交接示例](docs/SKILLS.md) · [插件安装与检查](docs/PLUGIN.md) · [维护者指南](docs/MAINTAINERS.md) · [更新记录](CHANGELOG.md) · [报告问题](https://github.com/Zh0vY4N/dsh-ops-kit/issues)
+[任务与交接示例](https://github.com/Zh0vY4N/dsh-ops-kit/blob/main/docs/SKILLS.md) · [插件安装与检查](https://github.com/Zh0vY4N/dsh-ops-kit/blob/main/docs/PLUGIN.md) · [维护者指南](https://github.com/Zh0vY4N/dsh-ops-kit/blob/main/docs/MAINTAINERS.md) · [更新记录](https://github.com/Zh0vY4N/dsh-ops-kit/blob/main/CHANGELOG.md) · [报告问题](https://github.com/Zh0vY4N/dsh-ops-kit/issues)

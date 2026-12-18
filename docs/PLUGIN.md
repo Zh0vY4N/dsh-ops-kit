@@ -33,7 +33,7 @@ plugin_manager action=remove_bundle id=dsh-ops-kit
 
 `package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`。`dsh/index.js` 注册三个工具和可用的交互命令，不会在加载时执行项目命令。
 
-- **kit_plan** 本地预览分工。传入 `{"goal":"给购物车加上优惠券，满 100 元减 20 元，写出实现和边界测试","mode":"dual"}`。返回每一步的任务、执行器、模型、职责和选择理由。`team` 预览共用订阅方案。只预览时不读登录、项目记忆或队列，不调用模型。最多 2048 个字符、12 步。实际派发和记忆管理需到面板操作。
+- **kit_plan** 本地预览分工。传入 `{"goal":"设计订单导出功能，给出脱敏方案和测试用例。项目规则：订单编号只保留后四位。","mode":"dual"}`。返回每一步的任务、执行器、模型、职责和选择理由。`team` 预览共用订阅方案。只预览时不读登录、项目记忆或队列，不调用模型。最多 2048 个字符、12 步。实际派发和记忆管理需到面板操作。
 - **kit_dream** 支持 `daily`、`weekly`、`card`、`status`、`after-deploy`。默认预览，显式传 `apply: true` 才允许写入。
 - **kit_verify** 调用 Python 3.10+，检查配置中的脚本及 HTML 内联脚本。`changed` 只检查改动，`quiet` 精简输出，`probes` 可选 `default`、`all` 或指定名称。配置中的探针会执行项目代码，只在可信项目里启用。
 
