@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH Ops Kit · Local task console",
-    "description": "Preview how Codex and DSH split a goal, choose models and review each handoff. Reuse verified project rules across sessions in the local console. Includes daily notes and release checks. Offline by default."
+    "description": "Open the local dashboard with /ops. Plan and review with Astra, delegate to DeepSeek and lightweight GPT. Reuse verified project rules across sessions in the local console. Includes daily notes and release checks. Offline by default."
   }
 }

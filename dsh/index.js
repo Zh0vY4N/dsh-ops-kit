@@ -7,6 +7,7 @@
  * 3. 没有 kit.config.json 时两个脚本自己非 0 退出、不写文件；这里只把原话转给模型。
  * 4. 输出一律带 [kit] 前缀（脚本自己打的），模型据此认出这不是目标仓库自带的闸门。
  */
+import { panelCommand } from '../panel/open.mjs'
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -181,12 +182,23 @@ export function apply(ctx, config) {
   const cfg = config || {};
   const tools = [planTool(), dreamTool(cfg), verifyTool(cfg)];
   const register = function (tool) {
+    tool.output = {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }]
+    };
     try {
-      if (typeof ctx.effect === 'function') ctx.effect(function () { return ctx.tools.register(tool) });
-      else ctx.tools.register(tool);
+      ctx.tools.register(tool);
     } catch (e) {
       console.error('[kit] ' + tool.name + ' 注册失败（不影响宿主）：' + String((e && e.message) || e));
     }
   };
   for (const t of tools) register(t);
+  // Only interactive hosts expose commands. Keep SDK-only profiles usable.
+  function mount(child) {
+    const panel = panelCommand();
+    child.commands.register(panel.command);
+    child.effect(() => () => panel.dispose());
+  }
+  if (typeof ctx.inject === 'function') ctx.inject(['commands'], mount);
+  else if (ctx.commands?.register && typeof ctx.effect === 'function') mount(ctx);
 }

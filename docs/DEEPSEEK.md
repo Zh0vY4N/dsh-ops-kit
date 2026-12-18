@@ -4,7 +4,9 @@
 
 ## 首次启用
 
-1. 在独立本机目录安装 **Node.js 24** 和官方 `@deepseek-ai/dsh@0.2.0-rc.2`，保留完整的配套依赖。按 [README](../README.md) 设置 `DSH_OPS_CODEX_BIN`、`DSH_OPS_CODEX_HOME`、`DSH_OPS_DSH_DIR`。Codex 需单独完成 ChatGPT 登录。
+先用 /ops stop 或 Ctrl+C 停止离线服务。只在自己的设备上完成以下配置。准备好包目录后，从新终端按下面的顺序操作。请勿把账号、登录文件或私有路径发给模型。
+
+1. 在独立本机目录安装 **Node.js 24** 和官方 `@deepseek-ai/dsh@0.2.0-rc.2`，保留完整的配套依赖。设置 `DSH_OPS_CODEX_BIN`、`DSH_OPS_CODEX_HOME`、`DSH_OPS_DSH_DIR`。依次指定官方 Codex 可执行文件、专用 Codex 登录目录、DSH 包目录的绝对路径。Codex 需单独完成 ChatGPT 登录。
 2. 在另一个终端，用空白专用目录作为该终端的 `DSH_HOME`，通过 DSH 官方界面登录 DeepSeek 账号。登录后退出该终端。在启动面板的终端设置下表变量。无需填写 API Key，不要复制凭据文件，避免使用日常聊天目录。
 3. 查看 [官方模型和价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)。只有确认当前账号的 Flash **所有时段**输入单价（含缓存未命中）不高于 2 元、输出单价（含思考）不高于 8 元，每百万 token 计价，并且没有其他费用，才能继续。不确定时保持关闭。
 4. 在包根目录执行下方命令。首次命令仅在本机创建预算记录，不会请求模型。启动后在输入区选择“独立协作”，先使用不含私人数据的短任务，核对面板显示的预算和保留额，再确认发送。
@@ -15,13 +17,15 @@
 | `DSH_OPS_DUAL` | 额外设置为 `1`，允许面板提供充值余额选项 |
 | `DSH_OPS_DSH_HOME` | 上述已登录的专用 DSH 目录的本机绝对路径 |
 | `DSH_OPS_DATA` | 软件和登录目录之外的独立本机绝对路径，先手动创建。每次启动使用同一位置 |
-| `DSH_OPS_DEEPSEEK_FLOOR_CNY` | 要保留的充值余额，人民币正数，最多两位小数 |
+| `DSH_OPS_DEEPSEEK_FLOOR_CNY` | 充值余额保留线，最低 1.50 元，最多两位小数 |
 | `DSH_OPS_DEEPSEEK_BUDGET_CNY` | 所有任务共用的累计预算，人民币正数，最多两位小数。没有默认值 |
 
 ```sh
 node panel/lib/deepseek-budget.mjs --init --confirm-flash-2-8
 node scripts/panel.mjs
 ```
+
+启动后默认仍为本地模拟。选「独立协作」和「Astra 规划与验收」，设置至少 4 次会话，建议留出 6 次以上。Astra 分解目标并给出验收标准。Flash 负责一项，Luna 负责其余工作。Astra 在新会话验收，退回时由 Luna 修订，余额通道不会自动补发。项目记忆默认关闭，同一主题仅复用核对通过的短规则。面板只提交文本建议，不自动修改项目。
 
 两个金额和目录绑定到同一份账本。**不要重复初始化、移动、删除或回滚账本，也不要为同一账号建立第二份预算。** 账本缺失、预算变化、目录异常时会停派。关闭双通道时取消 `DSH_OPS_DUAL` 后重启。重新开启前先检查队列，原先已授权且仍在排队的任务可继续执行。
 

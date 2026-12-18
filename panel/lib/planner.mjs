@@ -1,4 +1,5 @@
 // 本地规划只选任务类型、交付步骤和所需能力。不会请求模型，也不从任务文本解析权限、费率或命令。
+import { autonomous, direction } from './autonomous.mjs';
 import { models } from './codex.mjs';
 
 const coding = /实现|(?:编|撰)?写(?:出|个|一个)?(?:函数|代码|程序|接口|脚本)|编程|开发|修复|重构|新增功能|改造|(?:加上|增加|添加).{0,12}(?:功能|接口|模块)|\b(?:implement|refactor|code|fix|function)\b/i;
@@ -83,11 +84,11 @@ export function assignment(job, index) {
   if (!job.team.plan && step.assignment) return step.assignment;
   const review = index === job.steps.length - 1;
   const dual = job.config.executor === 'dual';
-  const [executor, route, reason] = review
+  const [executor, route, reason] = autonomous(job) ? direction(step) : review
     ? [previous.executor === 'dsh' ? 'codex' : 'dsh', previous.model === models.astra[0] ? 'auto' : 'astra',
       '改用另一执行器和模型，独立核对最终交付']
     : chooseWork(job, step);
-  const role = review ? 'review' : 'work';
+  const role = review ? 'review' : step.stage === 'plan' ? 'plan' : 'work';
   if (dual && executor === 'dsh') {
     return { role, executor, provider: 'deepseek-account', route: 'deepseek-account',
       model: 'deepseek-flash', effort: 'high', reason };

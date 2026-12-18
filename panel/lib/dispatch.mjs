@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { Gate, guard } from './runtime.mjs';
+import { autonomous, expand, repair } from './autonomous.mjs';
 import { assign, connect, sourceRule } from './team.mjs';
 import { openTeamMemory } from './team-memory.mjs';
 import { randomUUID } from 'node:crypto';
@@ -37,7 +38,7 @@ function describe(job) {
 }
 
 // 队列事务只负责状态和证据。真实会话在事务提交后启动，避免子进程占住数据库锁。
-export function openQueue(filename, { now = Date.now, makeLog = () => '', realExecutor = null, allowDual = false } = {}) {
+export function openQueue(filename, { now = Date.now, makeLog = () => '', realExecutor = null, allowDual = false, allowOneFlash = false } = {}) {
   // 只认启动进程的明确授权，不将 HTTP 参数、旧队列或恢复操作视作余额授权。
   const dualEnabled = allowDual === true && typeof realExecutor === 'function';
   const dualDisabled = '未启用 DeepSeek 充值余额与 Codex 订阅独立协作';
@@ -143,6 +144,10 @@ export function openQueue(filename, { now = Date.now, makeLog = () => '', realEx
   }
   function create(input) {
     const job = plan(input);
+    if (input.confirmOneFlash === true) {
+      requireInput(autonomous(job) && allowOneFlash, '此通道不支持按目标单独确认余额');
+      job.team.oneFlash = randomUUID();
+    }
     requireInput(job.config.executor !== 'dual' || dualEnabled, dualDisabled);
     requireInput(job.config.executor !== 'dual' || input.confirmRecharge === true, '请明确确认使用 DeepSeek 充值余额');
     requireInput(job.config.executor === 'simulation' || realExecutor, '此面板只支持本机模拟');
@@ -154,7 +159,7 @@ export function openQueue(filename, { now = Date.now, makeLog = () => '', realEx
       job.after = earlier.id;
     }
     job.id = db.prepare("INSERT INTO jobs(status,turn,body) VALUES('queued',0,'{}')").run().lastInsertRowid;
-    event(job, 'create', '已拆成 ' + job.steps.length + ' 步', {
+    event(job, 'create', autonomous(job) ? '等待强模型制定计划' : '已拆成 ' + job.steps.length + ' 步', {
       goals: job.steps.map(s => s.goal), files: job.files, after: job.after, pins: job.pins,
       config: job.config, scenario: job.scenario, plan: job.team?.plan
     });
@@ -212,6 +217,7 @@ export function openQueue(filename, { now = Date.now, makeLog = () => '', realEx
         requireInput(input.revision === job.revision, '要求已更新，请刷新后核对再保存');
         const oldRoute = job.config.route, oldExecutor = job.config.executor;
         const changed = revise(job, input);
+        requireInput(!changed || !autonomous(job) || !job.used, '自主规划已启动，更改目标请新建任务以免混用计划');
         if (job.team && changed && job.steps[job.index].assignment.role === 'review') {
           // 旧要求下的结果不能替代新交付。重做最后一个工作步，早前已验收的步骤保留。
           job.index--;
@@ -337,6 +343,13 @@ export function openQueue(filename, { now = Date.now, makeLog = () => '', realEx
     }
     const step = job.steps[job.index];
     if (job.team) {
+      if (autonomous(job) && step.stage === 'plan') {
+        step.maxTasks = Math.min(4, job.config.budget - job.used - 2);
+        if (step.maxTasks < 2) {
+          stop(job, '会话不足，规划、两项工作和验收至少需要 4 次', true);
+          return null;
+        }
+      }
       if (job.team.plan && !['explicit', 'direct'].includes(job.team.plan.strategy) &&
           job.config.budget - job.used < job.steps.length - job.index) {
         stop(job, '剩余会话次数不足以完成所有步骤及独立复核，已暂停', true);
@@ -384,7 +397,7 @@ export function openQueue(filename, { now = Date.now, makeLog = () => '', realEx
     job.progress.next = native ? '核验 DeepSeek 充值余额与模型权限' : '核验订阅与模型权限';
     event(job, 'preflight', step.assignment?.reason ?? job.progress.next, { estimate, executor,
       assignment: step.assignment, from: step.handoff?.proof, memory: job.team?.recalled.map(c => c.id) });
-    return { id: job.id, attemptId, executor, route, native, dual: job.config.executor === 'dual',
+    return { id: job.id, attemptId, executor, route, native, oneFlash: native && job.team?.oneFlash, dual: job.config.executor === 'dual',
       request: pack.request, prompt, input: pack.input, estimate };
   }
 
@@ -496,6 +509,7 @@ export function openQueue(filename, { now = Date.now, makeLog = () => '', realEx
       executor: launch.executor, route: launch.route, prompt: launch.prompt, signal,
       ...(launch.dual ? { dual: true } : {}),
       ...(launch.native ? { provider: 'deepseek-account' } : {}),
+      ...(launch.oneFlash ? {oneFlash: launch.oneFlash} : {}),
       authorize: info => authorize(launch, signal, info)
     }));
     // 只重试本地落盘，绝不因写库失败重新请求模型。
@@ -526,8 +540,13 @@ export function openQueue(filename, { now = Date.now, makeLog = () => '', realEx
     const seq = event(job, 'review', problem || '第 ' + (job.index + 1) + ' 步验收通过', {
       artifact: step.artifact, route: routeFor(job, true), executor: data.executor, passed: !problem
     });
-    if (job.team && data.output.rejected && step.assignment.role === 'review') {
+    if (job.team && expected.request && digest(data.request) === digest(expected.request) && data.output.rejected && step.assignment.role === 'review') {
       if (step.attempts > job.config.retries) return stop(job, '独立复核未通过，已达重试上限');
+      if (autonomous(job)) {
+        repair(job, data.output.error, seq);
+        assign(job);
+        return;
+      }
       const last = job.steps[--job.index];
       delete last.verifiedAt;
       job.progress.verified = job.index;
@@ -536,7 +555,13 @@ export function openQueue(filename, { now = Date.now, makeLog = () => '', realEx
       assign(job);
       return;
     }
+    if (problem && autonomous(job) && step.worker === 'flash') return stop(job, problem + '，不自动重复使用充值余额');
     if (problem) return retry(job, step, problem, seq);
+    if (autonomous(job) && step.stage === 'plan') {
+      expand(job, data.output.value);
+      assign(job);
+      event(job, 'plan', '强模型已分配 ' + (job.steps.length - 2) + ' 项工作', { proof: seq, criteria:job.team.plan.criteria });
+    }
     const increment = db.prepare('INSERT INTO versions VALUES(?,1) ON CONFLICT(file) DO UPDATE SET version=version+1');
     if (!job.team) for (const f of filesFor(job)) increment.run(f.name);
     if (data.real) job.lastResult = data.output.value.result;
@@ -544,6 +569,7 @@ export function openQueue(filename, { now = Date.now, makeLog = () => '', realEx
     job.index++;
     job.phase = job.index === job.steps.length ? 'done' : 'queued';
     if (job.team && job.phase === 'done') {
+      if (autonomous(job)) job.team.checks = data.output.value.checks;
       const team = job.team, lesson = data.output.value.lesson;
       const prior = team.recalled[0]?.id;
       const author = job.steps.at(-2);
@@ -552,7 +578,8 @@ export function openQueue(filename, { now = Date.now, makeLog = () => '', realEx
       if (team.memoryKey && lesson && lesson === sourceRule(job) && prior === memory.recall(team.memoryKey)[0]?.id &&
           original?.real && original.output.value?.lesson === lesson && data.output.value?.approved === true &&
           author.verifiedAt === step.handoff?.proof && original.sessionId !== data.sessionId &&
-          original.model !== data.model && original.executor !== data.executor) {
+          original.model !== data.model && (original.executor !== data.executor || (autonomous(job) &&
+            job.steps.some(s => s.worker === 'flash' && s.verifiedAt)))) {
         team.saved = memory.save(team.memoryKey, lesson,
           { job: job.id, proof: seq, at: now(), replaceId: job.pins.latest ? prior : null });
         if (team.saved && team.saved.id !== prior) event(job, 'memory', '已核对并整理经验 #' + team.saved.id,
@@ -568,13 +595,15 @@ export function openQueue(filename, { now = Date.now, makeLog = () => '', realEx
     transaction(() => {
       const jobs = db.prepare("SELECT body FROM jobs WHERE status IN ('queued','running','checking','waiting') ORDER BY turn")
         .all().map(decode);
-      const working = jobs.filter(j => ['running', 'checking'].includes(j.phase));
+      const working = jobs.filter(j => (realExecutor || j.config.executor === 'simulation') && ['running', 'checking'].includes(j.phase));
       const locks = new Set(working.flatMap(j => filesFor(j).map(f => f.name)));
       let free = parallel - working.length;
       // 两条本地任务可并行。共享订阅的推理按次串行核验，防止两个会话同时跨过保留线。
       let subscriptionBusy = activeReal.size || working.some(j => j.active);
 
       for (const job of jobs) {
+        // Leave queued work intact offline, but quarantine expired in-flight requests.
+        if (!realExecutor && job.config.executor !== 'simulation' && !job.uncertain && !job.active) continue;
         if (job.uncertain) {
           stop(job, '上次请求已发出，回执未知，已阻止重复派发', true);
         } else if (job.active) {

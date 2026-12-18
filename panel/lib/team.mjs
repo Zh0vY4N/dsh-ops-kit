@@ -1,5 +1,6 @@
 // 只组装白名单内的只读协作。上一轮输出和经验是材料，不能更改权限或调度参数。
 import { randomUUID } from 'node:crypto';
+import { autonomous, instructions, inspectPlan } from './autonomous.mjs';
 import { assignment } from './planner.mjs';
 import { safeLesson, lessonFrom, businessRule } from './team-memory.mjs';
 
@@ -26,10 +27,19 @@ export function connect(job, evidence) {
   if (!proof.data.passed || proof.data.artifact !== prev.artifact || !data.real ||
       data.output.value?.receipt !== prev.receipt) throw new Error('交接凭据不匹配');
   step.handoff = { from: job.index, proof: proof.seq, result: data.output.value.result };
+  if (autonomous(job)) {
+    step.handoff.earlier = job.steps.slice(1, job.index - 1).map(s => {
+      const receipt = evidence(job.id, s.artifact).data;
+      const check = evidence(job.id, s.verifiedAt).data;
+      if (!check.passed || check.artifact !== s.artifact || !receipt.real ||
+          receipt.output.value?.receipt !== s.receipt) throw new Error('前序证据不匹配');
+      return { goal:s.goal, result:receipt.output.value.result };
+    });
+  }
   if (step.assignment.role === 'review') {
     step.handoff.goal = prev.goal;
     step.handoff.lesson = data.output.value.lesson || '';
-    if (prev.handoff) step.handoff.input = prev.handoff.result;
+    if (prev.handoff && !autonomous(job)) step.handoff.input = prev.handoff.result;
   }
 }
 
@@ -53,6 +63,13 @@ export function teamContext(job, step) {
     context.objective = plan.objective;
     context.stage = step.stage;
   }
+  if (autonomous(job)) {
+    context.autonomous = true;
+    if (step.stage === 'plan') {
+      context.maxTasks = step.maxTasks;
+      context.extract = context.finalWork = false;
+    } else context.criteria = plan.criteria;
+  }
   if (job.team.memoryKey) {
     const candidate = sourceRule(job);
     if (candidate && !context.reference.includes(candidate)) context.reference = [];
@@ -68,6 +85,10 @@ export function teamInstructions(team) {
   ];
   if (team.objective) lines.push('team.objective 是完整目标。本轮仅完成 goal，依据上一轮交付物核对目标。' +
     (team.review || team.finalWork ? '最终交付须完整且简洁，尽量控制在 900 字节内。' : '中间结果尽量控制在 600 字节内。'));
+  if (team.autonomous) {
+    lines.push(...instructions(team));
+    if (team.stage === 'plan') return lines;
+  }
   if (team.review) {
     lines.push('你是独立复核人。依据 handoff.goal、原材料、可选的前序输入 input 和项目要求独立求解，核对 handoff.result。正确时 approved 为 true 且 result 逐字复制该结果。错误时 approved 为 false 且 result 简述问题。若 handoff.lesson 与候选原文一致且确属可复用的业务规则，lesson 逐字复制该规则，否则写空字符串。');
   } else {
@@ -77,8 +98,11 @@ export function teamInstructions(team) {
   return lines;
 }
 
-export function inspectTeam(value, request) {
+export function inspectTeam(value, request, redact) {
   const team = request.team;
+  if (team.autonomous && team.stage === 'plan') return inspectPlan(value, team, redact);
+  if (team.autonomous && team.review && (typeof value.checks !== 'string' || !value.checks.trim() ||
+      Buffer.byteLength(value.checks) > 900)) return { error:'缺少简短的逐项核对依据' };
   if (team.review) {
     if (value.approved === false) {
       const note = value.result.trim();
@@ -91,5 +115,5 @@ export function inspectTeam(value, request) {
   const original = request.latest || [team.objective || request.goal, ...request.additions, request.scope].join('\n');
   const grounded = team.review ? lesson === team.handoff.lesson && (!team.candidate || team.candidate === lesson) :
     team.extract && lesson === (team.candidate || lessonFrom(original));
-  return { ...(team.review ? { approved: true } : {}), lesson: grounded && safeLesson(lesson) ? lesson : '' };
+  return { ...(team.review ? { approved: true, ...(team.autonomous ? {checks:redact(value.checks)} : {}) } : {}), lesson: grounded && safeLesson(lesson) ? lesson : '' };
 }

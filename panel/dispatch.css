@@ -268,6 +268,24 @@ time{font:12px var(--mono);color:var(--sub);flex:none}
 .empty{font-size:12px;color:var(--sub)}
 .safety b{font-weight:500}
 .quick #example{background:var(--tint);color:var(--accent);font-weight:600}
+.introActions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+#guide{color:var(--text);background:var(--paper);padding:5px 9px}
+#onboard{width:min(600px,94vw);max-height:90dvh;color:var(--text);line-height:1.65;overflow-wrap:anywhere}
+#guideStatus{padding:10px 13px;background:var(--tint);color:var(--accent);border-radius:10px;font-weight:600;margin-top:15px}
+.guideSteps{list-style:decimal-leading-zero;padding-left:30px}
+.guideSteps li{padding:12px 0;border-bottom:1px solid var(--line)}
+.guideSteps li::marker{color:var(--accent);font-weight:650}
+.guideSteps b,.guideSteps span{display:block}
+.guideSteps b{color:var(--ink)}
+#onboard summary,#onboard a{cursor:pointer;color:var(--accent)}
+#onboard details{margin:12px 0}
+#onboard details p{margin-top:8px}
+#onboard .dialog-actions:last-child{justify-content:flex-end}
+@media(max-width:600px){
+  #compose .heading{flex-wrap:wrap}
+  #guide,#tour{font-size:12px;padding:4px 7px}
+  .introActions button svg{display:none}
+}
 #tour{background:var(--tint);color:var(--accent);font-weight:600;border-color:transparent;padding:5px 10px}
 #defaults{color:var(--sub);margin-top:10px;font-size:12px}
 #teamObjective{font-weight:600;color:var(--ink);font-size:13px;padding:3px 5px 6px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

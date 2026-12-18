@@ -1,6 +1,7 @@
 // 指挥部 2.0。只处理纯文本和逻辑文件名，不把用户输入解析为命令或磁盘路径。
 import { createHash, randomUUID } from 'node:crypto';
 import { addReviewer, teamContext, teamInstructions, inspectTeam } from './team.mjs';
+import { startPlan } from './autonomous.mjs';
 import { decompose } from './planner.mjs';
 import { validMemoryKey } from './team-memory.mjs';
 
@@ -85,7 +86,12 @@ export function plan(input) {
     latest: '', additions: [], scope: field(input.scope ?? ''),
     forbidden: field(input.forbidden ?? ''), acceptance: field(input.acceptance ?? '')
   };
-  const { plan: strategy, work } = team ? decompose(lines, pins.acceptance) :
+  requireInput(input.autonomous == null || typeof input.autonomous === 'boolean', '自主规划开关不合法');
+  if (input.autonomous) {
+    requireInput(input.executor === 'dual' && lines.length, '自主规划需要独立协作通道和一个目标');
+    requireInput(settings(input).budget >= 4, '自主规划至少需要 4 次会话');
+  }
+  const { plan: strategy, work } = input.autonomous ? startPlan(lines.join('\n')) : team ? decompose(lines, pins.acceptance) :
     { work: lines.map(goal => ({ goal })) };
   requireInput(work.length && work.length <= 200, '请填写 1 到 200 步');
   const files = sources(input.files ?? '', work.length);
@@ -157,7 +163,7 @@ export function prepare(job, versions) {
   };
   if (job.team) {
     request.team = teamContext(job, step);
-    if (!request.team.review && !request.team.finalWork) request.acceptance = '';
+    if ((!request.team.review && !request.team.finalWork) || request.team.stage === 'plan') request.acceptance = request.team.stage === 'plan' && !job.pins.acceptance.startsWith('结果等于：') ? job.pins.acceptance : '';
   }
   const real = job.config.executor && job.config.executor !== 'simulation';
   const sizeOf = value => real ? Buffer.byteLength(promptFor(value)) : bytes(value);
@@ -202,9 +208,9 @@ export function inspectRealReceipt(answer, request) {
       typeof value.result !== 'string' || !value.result.trim() || value.result.length > 12000) {
     return { error: '真实回执的编号、状态或结果不符合验收条件' };
   }
-  const extra = request.team ? inspectTeam(value, request) : {};
+  const extra = request.team ? inspectTeam(value, request, redact) : {};
   if (extra.error) return extra;
-  if (request.acceptance?.startsWith('结果等于：') &&
+  if (request.team?.stage !== 'plan' && request.acceptance?.startsWith('结果等于：') &&
       value.result.trim() !== request.acceptance.slice(5).trim()) return { error: '结果与指定的验收值不一致' };
   return { value: { receipt: value.receipt, status: value.status, result: redact(value.result.trim()), ...extra } };
 }

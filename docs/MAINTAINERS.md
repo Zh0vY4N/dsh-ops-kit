@@ -15,7 +15,7 @@ npm pack --offline
 | --- | --- |
 | `npm run selfcheck` | 语法、配置、日结写入、无法解析时的告警、无配置退出、插件执行和 Skill 副本核对均通过 |
 | `npm run test:package` | 额外文件、隐私样例和被改过的副本能被识别，原有用户文件保留 |
-| `npm run test:panel` | 本地模拟、排队、中断恢复和预算限制符合测试断言 |
+| `npm run test:panel` | 验证一键启动、重复打开、端口占用、离线隔离、排队、中断恢复和预算限制 |
 | `npm run test:guards` | 使用模拟接口检查真实会话的准入条件，不消耗真实配额 |
 | `npm run test:team` | 测试目标拆解、任务分配、独立复核、项目记忆和中断重开 |
 | `npm run test:deepseek` | 使用合成数据检查独立协作的账户与余额限制，不触发实际扣费 |
@@ -37,7 +37,7 @@ npm pack --offline
 在空目录执行以下命令，把文件名替换为上一步产物的实际路径。不要将真实配置放进安装目录。
 
 ```sh
-npm install --offline --ignore-scripts --no-audit --no-fund ../zh0vy4n-dsh-ops-kit-0.3.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ../zh0vy4n-dsh-ops-kit-0.4.0.tgz
 npx --no-install dsh-ops-kit --help
 node node_modules/@zh0vy4n/dsh-ops-kit/scripts/selfcheck.mjs
 npx --no-install dsh-ops-kit

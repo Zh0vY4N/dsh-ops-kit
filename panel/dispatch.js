@@ -40,7 +40,7 @@
     const t = data?.trial;
     return hasDual(data) && !data.stalled && !!t && t.reason === '' &&
       [t.capMicros, t.floorMicros, t.reservedMicros, t.remainingMicros].every(n => Number.isSafeInteger(n) && n >= 0) &&
-      t.floorMicros > 0 && t.remainingMicros > 0 && t.remainingMicros + t.reservedMicros === t.capMicros &&
+      t.floorMicros >= 1500000 && t.remainingMicros > 0 && t.remainingMicros + t.reservedMicros === t.capMicros &&
       (t.expires == null || (Number.isSafeInteger(t.expires) && t.expires > Date.now()));
   }
   const dualLocked = '独立协作未启用，只可查看、暂停或取消。';
@@ -73,11 +73,15 @@
     const x = el(id);
     if (x.textContent !== val) x.textContent = val;
   };
+  el('autonomous').onchange = () => defaultText();
   function defaultText() {
     const real = defaults.executor !== 'simulation';
     el('executor').value = defaults.executor;
     const team = collaborative(defaults.executor);
     el('teamHint').hidden = !team;
+    el('autoOption').hidden = defaults.executor !== 'dual';
+    const auto = defaults.executor === 'dual' && el('autonomous').checked;
+    el('teamHint').querySelector('span').hidden = auto;
     paintChannel('composeChannel', defaults.executor);
     if (!team) delete defaults.memoryKey;
     else {
@@ -87,7 +91,7 @@
     }
     text('defaults', (real ? '仅合成文本 · ' : '') +
       (defaults.budget == null ? '次数未知' : '最多 ' + defaults.budget + ' 次') + ' · 重试 ' + defaults.retries + ' 次');
-    el('request').placeholder = team ? '描述完整目标，系统会分步执行并复核。仅输入可发给模型的合成材料。' :
+    el('request').placeholder = auto ? '只输入一个目标，Astra 会拆解任务、分配模型并验收。仅限可分享的合成文本。' : team ? '描述完整目标，系统会分步执行并复核。仅输入可发给模型的合成材料。' :
       real ? '只输入可发给模型的合成材料，禁止填写凭据或隐私数据。\n每行一步，Ctrl + Enter 发送' :
       '输入任务，或给当前任务补充要求…\n每行一步，Ctrl + Enter 发送';
   }
@@ -168,7 +172,7 @@
     el('history').click();
     el('steps').children[i]?.scrollIntoView({block:'center'});
   }
-  const stageNames = {
+  const stageNames = { plan:'自主规划',
     requirements:'需求', implementation:'实现', tests:'测试', testCases:'用例', review:'复核',
     evidence:'依据', analysis:'分析', outline:'提纲', draft:'成稿', constraints:'核对', deliver:'交付'
   };
@@ -180,6 +184,9 @@
     if (teamMark === key) return;
     teamMark = key;
     const steps = j?.steps || [];
+    el('autoStatus').hidden = t.plan?.strategy !== 'autonomous';
+    text('autoStatus', el('autoStatus').hidden ? '' : (t.checks ? 'Astra 验收　' + t.checks :
+      t.plan.criteria ? '验收标准　' + t.plan.criteria : '等待 Astra 制定计划'));
     const objective = j?.pins.latest || t.plan?.objective || '';
     el('teamObjective').hidden = !objective;
     text('teamObjective', objective ? (j?.pins.latest ? '最新更正　' : '目标　') + objective : '');
@@ -341,6 +348,9 @@
     const enabled = data.mode === 'subscription-first';
     const supportsDual = dualAvailable(data);
     text('modeName', data.trial || hasDual(data) ? supportsDual ? '独立协作可用' : '独立协作已停派' : enabled ? '仅用订阅额度' : '本地模拟');
+    text('guideStatus', supportsDual ? '已开启独立协作。' + '可预留 ' + yuan(data.trial.remainingMicros) + '，保留 ' + yuan(data.trial.floorMicros) :
+      data.trial ? '已停派 · ' + (data.trial.reason || '请检查余额与预算') :
+      enabled ? '已开启订阅通道 · 派发前核验额度' : '当前为本地模拟 · 不调用模型，不扣费');
     el('trialWarning').hidden = !data.trial || supportsDual;
     text('trialWarning', el('trialWarning').hidden ? '' : '独立协作暂停 · ' + (data.trial.reason || '预算配置或剩余额度无法核验'));
     for (const select of [el('executor'), config.elements.executor]) {
@@ -546,6 +556,9 @@
         collaborative(c.executor) ? '按步骤分配模型' : c.route === 'auto' ? 'GPT-6 Luna · 低' : data.routes[c.route]) + (j.after ? ' · 依赖 #' + j.after : ''),
       channel(c.executor) && ('模型通道　' + channel(c.executor)),
       j.team?.plan?.objective && ('任务目标　' + j.team.plan.objective),
+      j.team?.plan?.summary && ('Astra 计划　' + j.team.plan.summary),
+      j.team?.plan?.criteria && ('验收标准　' + j.team.plan.criteria),
+      j.team?.checks && ('Astra 验收　' + j.team.checks),
       j.team && ('项目记忆　' + (j.team.memoryKey || '已关闭')),
       '额度控制　' + j.used + ' / ' + fmt(c.budget) + ' 次 · 每步最多重试 ' + c.retries + ' 次' + (c.executor === 'dual' ? '' : ' · 付费通道禁用'),
       '输入字节　首次 ' + fmt(ctx.first) + ' · 最近 ' + fmt(ctx.last) + ' · 峰值 ' + fmt(ctx.peak) + ' · 当前上限 ' + fmt(c.limit),
@@ -560,7 +573,7 @@
       const status = s.verifiedAt ? '已验收' : i === j.index ? j.label : '等第 ' + i + ' 步';
       li.textContent = s.goal + '　' + status + ' · ' + s.attempts + ' 次 ';
       const a = s.assignment;
-      if (a) li.append(element('div', [a.role === 'review' ? '独立复核' : '执行', harness[a.executor], assignedModel(a), a.reason].filter(Boolean).join(' · '), 'assignment'));
+      if (a) li.append(element('div', [a.role === 'plan' ? '自主规划' : a.role === 'review' ? '独立复核' : '执行', harness[a.executor], assignedModel(a), a.reason].filter(Boolean).join(' · '), 'assignment'));
       if (s.handoff) {
         li.append(evidenceButton(s.handoff.proof, '承接第 ' + s.handoff.from + ' 步'));
         if (s.handoff.result) li.append(element('div', s.handoff.result, 'log'));
@@ -690,6 +703,7 @@
     loading = false;
     el('queue').inert = el('localQueue').inert = el('activity').inert = true;
     root.setAttribute('aria-busy', 'true');
+    const initialTrial = latest?.trial;
     try {
       if (retire && !await window.__uiConfirm('停用后，新任务不再读取这条经验。正在使用它的任务可能暂停，需要重新创建。已发出的请求和历史证据保留。', {
         title: '停用记忆 #' + payload.memoryId, ok: '确认停用'
@@ -717,7 +731,8 @@
         const isDual = payload.executor === 'dual';
         if (isDual && !dualAvailable(latest)) throw new Error(dualLocked);
         const team = collaborative(payload.executor);
-        const scope = team ? '根据目标拆分合成任务并追加独立复核。' : '只发送当前任务与所填合成材料。';
+        if (isDual && el('autonomous').checked) payload.autonomous = true;
+        const scope = payload.autonomous ? 'Astra 根据目标规划并验收，DSH 用 DeepSeek Flash 执行一项工作，其余交给 GPT-6 Luna。' : team ? '根据目标拆分合成任务并追加独立复核。' : '只发送当前任务与所填合成材料。';
         if (!await window.__uiConfirm(scope + '请确认没有凭据或隐私数据。最多派发 ' + n +
           ' 次。额度无法核验时停止。\n' + channel(payload.executor) +
           (team ? teamConsent(payload.memoryKey) : ''), {
@@ -730,7 +745,7 @@
       if (payload.confirmRecharge) {
         const checked = await api({ id: payload.id });
         const changed = !dualAvailable(checked) || ['capMicros', 'floorMicros', 'remainingMicros', 'expires']
-          .some(key => latest.trial[key] !== checked.trial[key]);
+          .some(key => initialTrial?.[key] !== checked.trial[key]);
         if (changed || (payload.id != null && checked.job?.config?.executor !== 'dual')) {
           await refresh();
           throw new Error('独立协作额度或配置发生变化，未提交。请重新核对。');
@@ -791,10 +806,10 @@
   function setupTour() {
     const demo = el('walkthrough');
     const stages = [
-      ['梳理需求', 'DSH SDK', 'DeepSeek Flash', '从一句话中提取门槛与优惠额', '整理后的约束', '订单达到 100 元即可减免 20 元，恰好 100 元也可用券。'],
-      ['编写实现', 'Codex CLI', 'GPT-6.3 Astra', '结算分支需要考虑金额精度', '交给下一步的逻辑', '用分为单位计算。订单满 10,000 分减 2,000 分，未达到门槛时原价结算。'],
-      ['边界测试', 'Codex CLI', 'GPT-6.3 Astra', '验证临界值，独立会话检查覆盖', '边界用例与预期', '99.99 元按原价结算，100 元应付 80 元，100.01 元应付 80.01 元。'],
-      ['独立复核', 'DSH SDK', 'DeepSeek Flash', '切换模型，按原始要求交叉核对', '复核结论', '门槛、减免额和三个边界预期一致。复核通过后再记录项目规则。']
+      ['自主规划', 'Codex', 'GPT-6.3 Astra', '拆解目标，确定验收标准', '验收标准', '导出文件中只露出订单编号的后四位。先列字段，再设计脱敏和测试。'],
+      ['梳理字段', 'DSH SDK', 'DeepSeek Flash', '从需求中提取字段和限制', '交给 GPT 的规则', '订单编号必须脱敏。订单金额和下单日期按原样导出。'],
+      ['设计导出', 'Codex', 'GPT-6 Luna', '按规则编写逻辑和用例', '脱敏示例', 'ORD24153682 → •••••••3682。只对导出副本隐藏前七位，保留原订单。'],
+      ['独立验收', 'Codex', 'GPT-6.3 Astra', '新会话对照原目标验收', '验收通过', '导出结果为 •••••••3682，前七位已隐藏。原订单未改动，规则可以复用。']
     ];
     const steps = stages.map(([title, runner, model, reason], i) => {
       const b = element('button', '', 'sampleStage');
@@ -838,12 +853,19 @@
       el('again').disabled = retired;
       el('correct').disabled = corrected || retired;
       el('retireSample').disabled = retired;
-      const lesson = corrected ? '满 120 元减 20 元' : '满 100 元减 20 元';
+      el('newSession').disabled = retired;
+      const lesson = corrected ? '订单编号只保留后三位' : '订单编号只保留后四位';
+      if (mode === 'reuse') {
+        el('sampleRecall').replaceChildren(element('b', 'DeepSeek 新会话 · ' + lesson),
+          element('span', corrected ? 'ORD49867125 → ••••••••125' : 'ORD49867125 → •••••••7125'));
+        return;
+      }
       const note = { saved:'两方已核验', corrected:'更正后已复核，旧规则失效', duplicate:'重复规则未新增',
         retired:'已停用，旧版本不会恢复' }[mode];
       el('sampleRecall').replaceChildren(element('b', retired ? '下次不带入规则' : '下次只带入「' + lesson + '」'), element('span', note));
     }
     const reset = () => recall('saved');
+    el('newSession').onclick = () => recall('reuse');
     el('again').onclick = () => recall('duplicate');
     el('correct').onclick = () => recall('corrected');
     el('retireSample').onclick = () => recall('retired');
@@ -851,12 +873,14 @@
     demo.onclose = stop;
     el('tour').onclick = () => {
       reset();
-      highlight(2);
+      highlight(0);
       demo.showModal();
       demo.scrollTop = 0;
     };
   }
   setupTour();
+  el('guide').onclick = () => el('onboard').showModal();
+  el('guideDemo').onclick = () => { el('onboard').close(); el('tour').click(); };
   el('example').onclick = async () => {
     const box = el('request');
     if (box.value.trim() && !await window.__uiConfirm('替换当前草稿与下次派工设置，使用本地模拟。', {
@@ -908,7 +932,7 @@
   el('detail').onclose = () => { older = undefined; };
   el('lookup').onsubmit = e => { e.preventDefault(); showEvidence(e.target.elements[0].value); };
   document.addEventListener('click', e => {
-    if (e.target.matches('[data-close]')) e.target.closest('dialog').close();
+    if (e.target.closest('[data-close]')) e.target.closest('dialog').close();
     if (e.target.dataset.event) showEvidence(e.target.dataset.event);
   });
   el('pick').onchange = e => selectJob(Number(e.target.value));

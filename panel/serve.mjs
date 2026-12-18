@@ -61,6 +61,7 @@ export async function start({
       }
       if (req.method !== 'GET') return send(405);
       if (url.pathname === '/favicon.ico') return send(204);
+      if (url.pathname === '/setup') return send(200, readFileSync(path.join(panel, '../docs/DEEPSEEK.md')), 'text/plain');
       const asset = assets.get(url.pathname === '/' ? '/index.html' : url.pathname);
       if (!asset) return send(404);
       send(200, asset.body, asset.type);
@@ -79,16 +80,21 @@ export async function start({
   return server;
 }
 
-export async function main() {
+export async function main({ open = false } = {}) {
   if (process.argv.includes('--help') || process.argv.includes('-h')) {
-    console.log('DSH Ops Kit · 本机工作台\nnode panel/serve.mjs\nPANEL_PORT 端口（默认 8799）\nDSH_OPS_DATA 专用数据目录的绝对路径\n默认仅本地模拟。开通只读订阅会话前请阅读 README。');
+    console.log('DSH Ops Kit · 本机工作台\ndsh-ops-kit --open  打开离线面板\nnode panel/serve.mjs\nPANEL_PORT 端口（默认 8799）\nDSH_OPS_DATA 专用数据目录的绝对路径\n默认仅本地模拟。开通只读订阅会话前请阅读 README。');
     return;
   }
   try {
-    const server = await start();
+    const subscription = !open && process.env.DSH_OPS_SUBSCRIPTION === '1';
+    const server = await start({ subscription });
     console.log('DSH Ops Kit · http://127.0.0.1:' + server.address().port + '/');
-    console.log(process.env.DSH_OPS_SUBSCRIPTION === '1' ? '已允许只读订阅会话，禁止自动付费' : '仅本地模拟，无模型请求');
+    console.log(subscription ? '已允许只读订阅会话，禁止自动付费' : '仅本地模拟，无模型请求');
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close());
+    if (open) {
+      const { openBrowser } = await import('./open.mjs');
+      if (!await openBrowser(server.address().port)) console.log('请用浏览器打开上面的本机地址。');
+    }
   } catch (error) {
     console.error(error.code === 'EADDRINUSE' ? '面板端口已占用，请调整 PANEL_PORT' :
       /^DSH_OPS_DATA|^PANEL_PORT|^请使用/.test(error.message) ? error.message : '工作台启动失败，请检查 Node 24 版本与数据目录权限。');

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>指挥部 2.0 · DSH Ops Kit</title>
+<title>指挥部 · DSH Ops Kit 0.4.0</title>
 <link rel="stylesheet" href="/dispatch.css">
 </head>
 <body>
@@ -60,7 +60,7 @@
           <span class="safety"><svg aria-hidden="true"><use href="#i-shield"/></svg><b id="modeName">本地模拟</b><span>禁止自动充值或切换付费渠道</span></span></div>
         <div id="queueError" role="alert" hidden></div>
         <form id="compose" class="surface">
-          <div class="heading"><h2><svg aria-hidden="true"><use href="#i-write"/></svg>发送指令</h2><button id="tour" type="button"><svg aria-hidden="true"><use href="#i-play"/></svg>体验自动协作</button></div>
+          <div class="heading"><h2><svg aria-hidden="true"><use href="#i-write"/></svg>发送指令</h2><div class="introActions"><button type="button" id="guide"><svg aria-hidden="true"><use href="#i-settings"/></svg>模型与额度</button><button id="tour" type="button"><svg aria-hidden="true"><use href="#i-play"/></svg>体验自动协作</button></div></div>
           <div class="editor">
             <textarea id="request" required rows="3" maxlength="24000" aria-label="需求或本机指令" placeholder="输入任务，或给当前任务补充要求…&#10;每行一步，Ctrl + Enter 发送"></textarea>
             <div class="tools">
@@ -73,7 +73,7 @@
           </div>
           <p id="composeChannel" class="modelChannel" hidden></p>
           <p id="trialWarning" class="modelChannel" role="status" hidden></p>
-          <div id="teamHint" hidden><span>输入完整目标，按步骤分配并独立复核</span><button type="button" id="setMemory" class="link"></button></div>
+          <div id="teamHint" hidden><label id="autoOption" hidden><input type="checkbox" id="autonomous" checked> Astra 规划与验收 · Flash 和 Luna 执行</label><span>输入完整目标，按步骤分配并独立复核</span><button type="button" id="setMemory" class="link"></button></div>
           <div id="defaults"></div>
           <div class="quick"><button type="button" id="example">填入示例</button><button type="button" data-say="状态">查状态</button><button type="button" data-say="剩余额度">查额度</button><button type="button" data-say="补充：">补充要求</button><button type="button" data-say="更正：">更正</button></div>
           <div id="notice" role="status"></div>
@@ -104,6 +104,7 @@
           </div>
           <div id="teamBoard" hidden>
             <p id="teamObjective" hidden></p>
+            <p class="modelChannel" id="autoStatus" hidden></p>
             <div id="teamSteps" aria-label="分工与交接"></div>
             <div id="teamMemory">
               <svg aria-hidden="true"><use href="#i-stack"/></svg>
@@ -164,6 +165,20 @@
 <dialog id="detail" aria-labelledby="detailTitle"><div class="dialog-actions"><h2 id="detailTitle">步骤与证据</h2><button data-close>关闭</button></div><div id="detailResult" hidden></div><div id="facts"></div><section id="memoryList" hidden><h3>项目记忆</h3><div id="memoryCards"></div><p role="status" id="memoryNotice"></p></section><ol id="steps"></ol><div class="dialog-actions"><h3>本机日志</h3><button id="recentEvents">最新</button><button id="previousEvents">更早</button><form id="lookup"><input type="number" min="1" required placeholder="证据编号" aria-label="证据编号"><button>定位</button></form></div><div id="events"></div><pre class="log" id="evidence" hidden></pre></dialog>
 <dialog id="question" aria-labelledby="qTitle"><form method="dialog"><h2 id="qTitle"></h2><p id="qMessage"></p><div class="dialog-actions"><button value="no" autofocus>返回</button><button class="danger" value="yes" id="qYes">确认</button></div></form></dialog>
 
+<dialog id="onboard" aria-labelledby="guideTitle">
+  <div class="dialog-actions"><h2 id="guideTitle">模型与额度</h2><button data-close>关闭</button></div>
+  <p id="guideStatus" role="status">正在检查本机模式</p>
+  <ol class="guideSteps">
+    <li><b>本地模拟</b><span>无需账号，点击「体验自动协作」查看整个流程。真实任务与本地示例分开。</span></li>
+    <li><b>Codex 订阅</b><span>用专用目录登录 ChatGPT。启动前设置 DSH_OPS_CODEX_BIN、DSH_OPS_CODEX_HOME 和 DSH_OPS_SUBSCRIPTION=1。订阅不足会停派。</span></li>
+    <li><b>独立协作 · 需要 DeepSeek 充值余额</b><span>登录独立 DSH 账号，核对官方价格，设置累计预算和保留余额（至少 1.50 元）。只在首次创建账本。沿用原目录，勿重置预留。</span></li>
+  </ol>
+  <details><summary>如何启用强模型规划</summary>
+    <p>先停止离线面板。按<a href="/setup" target="_blank" rel="noopener noreferrer">独立协作指南</a>配置两个账号并检查旧队列，再运行 <code>node scripts/panel.mjs</code>。这里不收集任何登录信息。</p>
+    <p>选择「独立协作」，勾选「Astra 规划与验收」，至少预留 4 次会话。确认使用余额后才会派发新目标。勾选项目记忆并指定同一个主题，可复用已验证的规则。</p>
+  </details>
+  <div class="dialog-actions"><button type="button" id="guideDemo" class="primary">看离线示例</button></div>
+</dialog>
 <dialog id="walkthrough" aria-labelledby="tourTitle">
   <div class="tourHeader">
     <div><svg aria-hidden="true"><use href="#i-flow"/></svg>DSH Ops Kit</div>
@@ -171,10 +186,10 @@
     <button class="icon" id="closeTour" data-close aria-label="关闭示例"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5 19 19M19 5 5 19"/></svg></button>
   </div>
   <section id="tourCompose">
-    <div class="tourSection"><h2 id="tourTitle">一个目标，四步交付</h2><span>合成任务</span></div>
+    <div class="tourSection"><h2 id="tourTitle">一个目标，从规划到验收</h2><span>合成任务</span></div>
     <div class="sampleInput">
-      <p>给购物车加上优惠券，写出实现和边界测试。项目规则：满 100 元减 20 元。</p>
-      <div><span><svg aria-hidden="true"><use href="#i-stack"/></svg>项目记忆 · 购物车</span><button class="primary" id="replay"><svg aria-hidden="true"><use href="#i-play"/></svg>播放分工</button></div>
+      <p>设计订单导出功能，给出脱敏方案和测试用例。项目规则：订单编号只保留后四位。</p>
+      <div><span><svg aria-hidden="true"><use href="#i-stack"/></svg>项目记忆 · 订单导出</span><button class="primary" id="replay"><svg aria-hidden="true"><use href="#i-play"/></svg>播放分工</button></div>
     </div>
   </section>
   <section id="tourFlow">
@@ -185,13 +200,13 @@
   <section id="tourMemory">
     <div class="tourSection"><h2>跨模型项目记忆</h2><span>示例 · 仅本次预览</span></div>
     <div class="sampleChain">
-      <div><b>01　摘录原文</b><span>Codex 提取业务规则</span></div>
-      <div><b>02　独立复核</b><span>DeepSeek 核对原文</span></div>
+      <div><b>01　摘录原文</b><span>从原目标提取规则</span></div>
+      <div><b>02　独立复核</b><span>Astra 核对交付物</span></div>
       <div><b>03　按主题去重</b><span>只保留一条有效规则</span></div>
     </div>
     <div id="sampleRecall" aria-live="polite"></div>
     <div id="sampleActions">
-      <button id="again">再次提交</button><button id="correct">更正为满 120 减 20</button>
+      <button id="newSession">新会话复用</button><button id="again">再次提交</button><button id="correct">更正为保留后三位</button>
       <button id="retireSample">停用规则</button><button id="restoreSample" class="link">重置示例</button>
     </div>
   </section>

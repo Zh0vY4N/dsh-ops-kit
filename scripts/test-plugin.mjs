@@ -41,6 +41,8 @@ check(['kit_plan','kit_dream','kit_verify'].every(key => names.includes(key)), '
 for (const t of regs) {
   check(!!t.description && typeof t.description === 'string', t.name + ' 有 description（模型靠它决定何时用）');
   check(!!t.parameters && t.parameters.type === 'object', t.name + ' 有 JSON Schema parameters');
+  assert.deepEqual(t.output.schema, {type:'string'});
+  assert.deepEqual(t.output.render({},'ok'), [{type:'text',text:'ok'}]);
   check(typeof t.execute === 'function', t.name + ' 有 execute');
 }
 

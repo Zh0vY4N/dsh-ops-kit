@@ -42,6 +42,7 @@ export function policy(folder) {
     separate(home,data) && separate(data,home) && (!env.DSH_HOME || path.relative(env.DSH_HOME, home)),
     '请将数据和专用账号环境放在软件目录之外，使用互相独立的目录');
   const floorMicros = money(env.DSH_OPS_DEEPSEEK_FLOOR_CNY);
+  guard(floorMicros >= 1_500_000, 'DeepSeek 充值余额保留线不能低于 1.50 元');
   const capMicros = money(env.DSH_OPS_DEEPSEEK_BUDGET_CNY);
   guard(capMicros >= quote(1), '总预算不足以预留一次请求');
   const dir = path.join(data, 'deepseek-budget');

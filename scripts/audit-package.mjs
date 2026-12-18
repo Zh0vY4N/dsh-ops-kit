@@ -51,7 +51,7 @@ export function inspect(rel, bytes) {
 
 function allowed(rel) {
   return typeof rel === 'string' &&
-    (/^(?:LICENSE|README\.md|SKILL\.md|CHANGELOG\.md|kit\.config\.example\.json|icon\.svg|cordis\.patch\.yml|(?:check|gate)\.bat|locale\/(?:en|zh)\.json|docs\/images\/console\.png)$/.test(rel) ||
+    (/^(?:LICENSE|README\.md|SKILL\.md|CHANGELOG\.md|kit\.config\.example\.json|icon\.svg|cordis\.patch\.yml|(?:check|gate|open-panel)\.bat|locale\/(?:en|zh)\.json|docs\/images\/console\.png)$/.test(rel) ||
     /^(?:docs\/[A-Z]+\.md|(?:bin|dsh|scripts|panel(?:\/lib)?)\/[a-z][a-z0-9-]*\.(?:m?js|sh|py|html|css))$/.test(rel));
 }
 

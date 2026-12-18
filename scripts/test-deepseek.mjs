@@ -52,10 +52,12 @@ for (const key of ['DSH_OPS_SUBSCRIPTION','DSH_OPS_DUAL','DSH_OPS_DATA','DSH_OPS
   assert.throws(() => policy());
   process.env[key] = env[key];
 }
-for (const invalid of ['0','-1','0.0001','3e1','nan',' 1','01']) {
+for (const invalid of ['0','1.49','0.01','-1','0.0001','3e1','nan',' 1','01']) {
   process.env.DSH_OPS_DEEPSEEK_FLOOR_CNY = invalid;
   assert.throws(() => policy());
 }
+process.env.DSH_OPS_DEEPSEEK_FLOOR_CNY = '1.50';
+assert.equal(policy().floorMicros, 1500000);
 process.env.DSH_OPS_DEEPSEEK_FLOOR_CNY = env.DSH_OPS_DEEPSEEK_FLOOR_CNY;
 assert.throws(() => quote(8193));
 assert.ok(trialStatus(data).reason);
